@@ -99,15 +99,17 @@ func (s *SourceProcessor) fsWalk(fname string, linkName string, walkFn filepath.
 
 		path = filepath.Join(linkName, name)
 
-		// 改了这里
-		if strings.Contains(path, "/leanote/public") ||
-			strings.Contains(path, "/leanote/files") ||
-			strings.Contains(path, "/leanote/doc") ||
-			strings.Contains(path, "/leanote/logs") ||
-			strings.Contains(path, "/leanote/build") ||
-			strings.Contains(path, "/leanote/target") {
-			s.log.Warn("public 或 files 不要处理", "path", path)
-			return filepath.SkipDir
+		// 跳过不需要扫描的目录。用相对路径(name)判断, 不依赖项目所在绝对目录名,
+		// 这样项目目录叫 leanote-server/leanote 或任意名字都能正确过滤。
+		// 额外跳过 .gotool/.gorun: 构建脚本可能把 Go SDK 下载到项目内, 内含大量
+		// 标准库 testdata(有重复 package), 会被当成业务包解析导致构建失败。
+		relName := filepath.ToSlash(name)
+		skipDirs := []string{"public", "files", "doc", "logs", "build", "target", ".gotool", ".gorun", ".git", "node_modules"}
+		for _, d := range skipDirs {
+			if relName == d || strings.HasPrefix(relName, d+"/") {
+				s.log.Warn("skip dir not to process", "path", path)
+				return filepath.SkipDir
+			}
 		}
 
 		if err == nil && info.Mode() & os.ModeSymlink == os.ModeSymlink {
