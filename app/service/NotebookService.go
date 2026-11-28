@@ -5,7 +5,8 @@ import (
 	"github.com/leanote/leanote/app/db"
 	"github.com/leanote/leanote/app/info"
 	. "github.com/leanote/leanote/app/lea"
-	"gopkg.in/mgo.v2/bson"
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo/options"
 	"sort"
 	"strings"
 	"time"
@@ -38,7 +39,7 @@ func ParseAndSortNotebooks(userNotebooks []info.Notebook, noParentDelete, needSo
 	// 整理成info.Notebooks
 	// 第一遍, 建map
 	// notebookId => info.Notebooks
-	userNotebooksMap := make(map[bson.ObjectId]*info.Notebooks, len(userNotebooks))
+	userNotebooksMap := make(map[bson.ObjectID]*info.Notebooks, len(userNotebooks))
 	for _, each := range userNotebooks {
 		newNotebooks := info.Notebooks{Subs: info.SubNotebooks{}}
 		newNotebooks.NotebookId = each.NotebookId
@@ -59,10 +60,10 @@ func ParseAndSortNotebooks(userNotebooks []info.Notebook, noParentDelete, needSo
 	// 第二遍, 追加到父下
 
 	// 需要删除的id
-	needDeleteNotebookId := map[bson.ObjectId]bool{}
+	needDeleteNotebookId := map[bson.ObjectID]bool{}
 	for id, each := range userNotebooksMap {
 		// 如果有父, 那么追加到父下, 并剪掉当前, 那么最后就只有根的元素
-		if each.ParentNotebookId.Hex() != "" {
+		if !each.ParentNotebookId.IsZero() {
 			if userNotebooksMap[each.ParentNotebookId] != nil {
 				userNotebooksMap[each.ParentNotebookId].Subs = append(userNotebooksMap[each.ParentNotebookId].Subs, each) // Subs是存地址
 				// 并剪掉
@@ -110,7 +111,7 @@ func (this *NotebookService) GetNotebookByUserIdAndUrlTitle(userId, notebookIdOr
 	if IsObjectId(notebookIdOrUrlTitle) {
 		db.Get(db.Notebooks, notebookIdOrUrlTitle, &notebook)
 	} else {
-		db.GetByQ(db.Notebooks, bson.M{"UserId": bson.ObjectIdHex(userId), "UrlTitle": encodeValue(notebookIdOrUrlTitle)}, &notebook)
+		db.GetByQ(db.Notebooks, bson.M{"UserId": db.MustObjectID(userId), "UrlTitle": encodeValue(notebookIdOrUrlTitle)}, &notebook)
 	}
 	return notebook
 }
@@ -118,8 +119,8 @@ func (this *NotebookService) GetNotebookByUserIdAndUrlTitle(userId, notebookIdOr
 // 同步的方法
 func (this *NotebookService) GeSyncNotebooks(userId string, afterUsn, maxEntry int) []info.Notebook {
 	notebooks := []info.Notebook{}
-	q := db.Notebooks.Find(bson.M{"UserId": bson.ObjectIdHex(userId), "Usn": bson.M{"$gt": afterUsn}})
-	q.Sort("Usn").Limit(maxEntry).All(&notebooks)
+	db.All(db.Notebooks, bson.M{"UserId": db.MustObjectID(userId), "Usn": bson.M{"$gt": afterUsn}},
+		options.Find().SetSort(db.BuildSort("Usn")).SetLimit(int64(maxEntry)), &notebooks)
 	return notebooks
 }
 
@@ -132,7 +133,7 @@ func (this *NotebookService) GetNotebooks(userId string) info.SubNotebooks {
 		bson.M{"IsDeleted": false},
 		bson.M{"IsDeleted": bson.M{"$exists": false}},
 	}
-	db.Notebooks.Find(bson.M{"UserId": bson.ObjectIdHex(userId), "$or": orQ}).All(&userNotebooks)
+	db.All(db.Notebooks, bson.M{"UserId": db.MustObjectID(userId), "$or": orQ}, nil, &userNotebooks)
 
 	if len(userNotebooks) == 0 {
 		return nil
@@ -144,9 +145,9 @@ func (this *NotebookService) GetNotebooks(userId string) info.SubNotebooks {
 // share调用, 不需要删除没有父的notebook
 // 不需要排序, 因为会重新排序
 // 通过notebookIds得到notebooks, 并转成层次有序
-func (this *NotebookService) GetNotebooksByNotebookIds(notebookIds []bson.ObjectId) info.SubNotebooks {
+func (this *NotebookService) GetNotebooksByNotebookIds(notebookIds []bson.ObjectID) info.SubNotebooks {
 	userNotebooks := []info.Notebook{}
-	db.Notebooks.Find(bson.M{"_id": bson.M{"$in": notebookIds}}).All(&userNotebooks)
+	db.All(db.Notebooks, bson.M{"_id": bson.M{"$in": notebookIds}}, nil, &userNotebooks)
 
 	if len(userNotebooks) == 0 {
 		return nil
@@ -158,8 +159,8 @@ func (this *NotebookService) GetNotebooksByNotebookIds(notebookIds []bson.Object
 // 添加
 func (this *NotebookService) AddNotebook(notebook info.Notebook) (bool, info.Notebook) {
 
-	if notebook.NotebookId == "" {
-		notebook.NotebookId = bson.NewObjectId()
+	if notebook.NotebookId.IsZero() {
+		notebook.NotebookId = bson.NewObjectID()
 	}
 
 	notebook.UrlTitle = GetUrTitle(notebook.UserId.Hex(), notebook.Title, "notebook", notebook.NotebookId.Hex())
@@ -167,8 +168,8 @@ func (this *NotebookService) AddNotebook(notebook info.Notebook) (bool, info.Not
 	now := time.Now()
 	notebook.CreatedTime = now
 	notebook.UpdatedTime = now
-	err := db.Notebooks.Insert(notebook)
-	if err != nil {
+	ok := db.Insert(db.Notebooks, notebook)
+	if !ok {
 		return false, notebook
 	}
 	return true, notebook
@@ -183,7 +184,7 @@ func (this *NotebookService) UpdateNotebookApi(userId, notebookId, title, parent
 	// 先判断usn是否和数据库的一样, 如果不一样, 则冲突, 不保存
 	notebook := this.GetNotebookById(notebookId)
 	// 不存在
-	if notebook.NotebookId == "" {
+	if notebook.NotebookId.IsZero() {
 		return false, "notExists", notebook
 	} else if notebook.Usn != usn {
 		return false, "conflict", notebook
@@ -192,10 +193,10 @@ func (this *NotebookService) UpdateNotebookApi(userId, notebookId, title, parent
 	notebook.Title = title
 
 	updates := bson.M{"Title": title, "Usn": notebook.Usn, "Seq": seq, "UpdatedTime": time.Now()}
-	if parentNotebookId != "" && bson.IsObjectIdHex(parentNotebookId) {
-		updates["ParentNotebookId"] = bson.ObjectIdHex(parentNotebookId)
+	if parentNotebookId != "" && db.IsValidID(parentNotebookId) {
+		updates["ParentNotebookId"] = db.MustObjectID(parentNotebookId)
 	} else {
-		updates["ParentNotebookId"] = ""
+		updates["ParentNotebookId"] = bson.NilObjectID
 	}
 	ok := db.UpdateByIdAndUserIdMap(db.Notebooks, notebookId, userId, updates)
 	if ok {
@@ -207,13 +208,13 @@ func (this *NotebookService) UpdateNotebookApi(userId, notebookId, title, parent
 // 判断是否是blog
 func (this *NotebookService) IsBlog(notebookId string) bool {
 	notebook := info.Notebook{}
-	db.GetByQWithFields(db.Notebooks, bson.M{"_id": bson.ObjectIdHex(notebookId)}, []string{"IsBlog"}, &notebook)
+	db.GetByQWithFields(db.Notebooks, bson.M{"_id": db.MustObjectID(notebookId)}, []string{"IsBlog"}, &notebook)
 	return notebook.IsBlog
 }
 
 // 判断是否是我的notebook
 func (this *NotebookService) IsMyNotebook(notebookId, userId string) bool {
-	return db.Has(db.Notebooks, bson.M{"_id": bson.ObjectIdHex(notebookId), "UserId": bson.ObjectIdHex(userId)})
+	return db.Has(db.Notebooks, bson.M{"_id": db.MustObjectID(notebookId), "UserId": db.MustObjectID(userId)})
 }
 
 // 更新笔记本信息
@@ -245,8 +246,8 @@ func (this *NotebookService) ToBlog(userId, notebookId string, isBlog bool) bool
 	db.UpdateByIdAndUserIdMap(db.Notebooks, notebookId, userId, updates)
 
 	// 更新笔记
-	q := bson.M{"UserId": bson.ObjectIdHex(userId),
-		"NotebookId": bson.ObjectIdHex(notebookId)}
+	q := bson.M{"UserId": db.MustObjectID(userId),
+		"NotebookId": db.MustObjectID(notebookId)}
 	data := bson.M{"IsBlog": isBlog}
 	if isBlog {
 		data["PublicTime"] = time.Now()
@@ -262,7 +263,7 @@ func (this *NotebookService) ToBlog(userId, notebookId string, isBlog bool) bool
 	notes := []info.Note{}
 	db.ListByQWithFields(db.Notes, q, []string{"_id"}, &notes)
 	if len(notes) > 0 {
-		noteIds := make([]bson.ObjectId, len(notes))
+		noteIds := make([]bson.ObjectID, len(notes))
 		for i, each := range notes {
 			noteIds[i] = each.NoteId
 		}
@@ -281,16 +282,16 @@ func (this *NotebookService) ToBlog(userId, notebookId string, isBlog bool) bool
 // 先查看该notebookId下是否有notes, 没有则删除
 func (this *NotebookService) DeleteNotebook(userId, notebookId string) (bool, string) {
 	if db.Count(db.Notebooks, bson.M{
-		"ParentNotebookId": bson.ObjectIdHex(notebookId),
-		"UserId":           bson.ObjectIdHex(userId),
+		"ParentNotebookId": db.MustObjectID(notebookId),
+		"UserId":           db.MustObjectID(userId),
 		"IsDeleted":        false,
 	}) == 0 { // 无
-		if db.Count(db.Notes, bson.M{"NotebookId": bson.ObjectIdHex(notebookId),
-			"UserId":    bson.ObjectIdHex(userId),
+		if db.Count(db.Notes, bson.M{"NotebookId": db.MustObjectID(notebookId),
+			"UserId":    db.MustObjectID(userId),
 			"IsTrash":   false,
 			"IsDeleted": false}) == 0 { // 不包含trash
 			// 不是真删除 1/20, 为了同步笔记本
-			ok := db.UpdateByQMap(db.Notebooks, bson.M{"_id": bson.ObjectIdHex(notebookId)}, bson.M{"IsDeleted": true, "Usn": userService.IncrUsn(userId)})
+			ok := db.UpdateByQMap(db.Notebooks, bson.M{"_id": db.MustObjectID(notebookId)}, bson.M{"IsDeleted": true, "Usn": userService.IncrUsn(userId)})
 			return ok, ""
 			//			return db.DeleteByIdAndUserId(db.Notebooks, notebookId, userId), ""
 		}
@@ -304,7 +305,7 @@ func (this *NotebookService) DeleteNotebook(userId, notebookId string) (bool, st
 func (this *NotebookService) DeleteNotebookForce(userId, notebookId string, usn int) (bool, string) {
 	notebook := this.GetNotebookById(notebookId)
 	// 不存在
-	if notebook.NotebookId == "" {
+	if notebook.NotebookId.IsZero() {
 		return false, "notExists"
 	} else if notebook.Usn != usn {
 		return false, "conflict"
@@ -335,9 +336,9 @@ func (this *NotebookService) DragNotebooks(userId string, curNotebookId string, 
 	ok := false
 	// 如果没parentNotebookId, 则parentNotebookId设空
 	if parentNotebookId == "" {
-		ok = db.UpdateByIdAndUserIdMap(db.Notebooks, curNotebookId, userId, bson.M{"ParentNotebookId": "", "Usn": userService.IncrUsn(userId)})
+		ok = db.UpdateByIdAndUserIdMap(db.Notebooks, curNotebookId, userId, bson.M{"ParentNotebookId": bson.NilObjectID, "Usn": userService.IncrUsn(userId)})
 	} else {
-		ok = db.UpdateByIdAndUserIdMap(db.Notebooks, curNotebookId, userId, bson.M{"ParentNotebookId": bson.ObjectIdHex(parentNotebookId), "Usn": userService.IncrUsn(userId)})
+		ok = db.UpdateByIdAndUserIdMap(db.Notebooks, curNotebookId, userId, bson.M{"ParentNotebookId": db.MustObjectID(parentNotebookId), "Usn": userService.IncrUsn(userId)})
 	}
 
 	if !ok {
@@ -358,7 +359,7 @@ func (this *NotebookService) DragNotebooks(userId string, curNotebookId string, 
 // noteSevice: AddNote, CopyNote, CopySharedNote, MoveNote
 // trashService: DeleteNote (recove不用, 都统一在MoveNote里了)
 func (this *NotebookService) ReCountNotebookNumberNotes(notebookId string) bool {
-	notebookIdO := bson.ObjectIdHex(notebookId)
+	notebookIdO := db.MustObjectID(notebookId)
 	count := db.Count(db.Notes, bson.M{"NotebookId": notebookIdO, "IsTrash": false, "IsDeleted": false})
 	// Log(count)
 	// Log(notebookId)

@@ -2,6 +2,7 @@ package blog
 
 import (
 	. "github.com/leanote/leanote/app/lea"
+	"github.com/leanote/leanote/app/db"
 	"github.com/revel/revel"
 	"html/template"
 	"io/ioutil"
@@ -66,6 +67,7 @@ func (r *RenderTemplateResult) render(req *revel.Request, resp *revel.Response, 
 	if err == nil {
 		return
 	}
+	Log("BLOG TEMPLATE EXEC ERROR: " + err.Error())
 
 	var templateContent []string
 	templateName, line, description := parseTemplateError(err)
@@ -178,12 +180,30 @@ func RenderTemplate(name string, args map[string]interface{}, basePath string, i
 		}
 
 		// 将该basePath下的所有文件提出
+		// 优先磁盘(默认主题), 读不到则从 GridFS(用户主题) 读
 		files := ListDir(basePath)
+		fromGridFS := false
+		gridKey := ""
+		if len(files) == 0 {
+			// basePath 形如 revel.BasePath + "/public/upload/.../themes/xxx"
+			key := strings.ReplaceAll(basePath, "\\", "/")
+			if i := strings.Index(key, "public/"); i >= 0 {
+				gridKey = key[i:]
+				fromGridFS = true
+				files, _ = db.ListStorageDir(gridKey)
+			}
+		}
 		for _, t := range files {
 			if !strings.Contains(t, ".html") {
 				continue
 			}
-			fileBytes, err := ioutil.ReadFile(basePath + "/" + t)
+			var fileBytes []byte
+			var err error
+			if fromGridFS {
+				fileBytes, err = db.ReadStorageFile(gridKey + "/" + t)
+			} else {
+				fileBytes, err = ioutil.ReadFile(basePath + "/" + t)
+			}
 			if err != nil {
 				continue
 			}

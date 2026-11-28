@@ -4,12 +4,11 @@ import (
 	"github.com/revel/revel"
 	//	"encoding/json"
 	"fmt"
+	"github.com/leanote/leanote/app/db"
 	"github.com/leanote/leanote/app/info"
 	. "github.com/leanote/leanote/app/lea"
 	"github.com/leanote/leanote/app/lea/netutil"
-	"gopkg.in/mgo.v2/bson"
-	"io/ioutil"
-	"os"
+	"go.mongodb.org/mongo-driver/v2/bson"
 	//	"strconv"
 	"strings"
 )
@@ -18,6 +17,7 @@ import (
 type File struct {
 	BaseController
 }
+
 
 // 上传的是博客logo
 // TODO logo不要设置权限, 另外的目录
@@ -39,7 +39,7 @@ func (c File) PasteImage(noteId string) revel.Result {
 	if noteId != "" {
 		userId := c.GetUserId()
 		note := noteService.GetNoteById(noteId)
-		if note.UserId != "" {
+		if !note.UserId.IsZero() {
 			noteUserId := note.UserId.Hex()
 			if noteUserId != userId {
 				// 是否是有权限协作的
@@ -131,11 +131,7 @@ func (c File) uploadImage(from, albumId string) (re info.Re) {
 		fileUrlPath = "files/" + GetRandomFilePath(userId, newGuid) + "/images"
 	}
 
-	dir := revel.BasePath + "/" + fileUrlPath
-	err := os.MkdirAll(dir, 0755)
-	if err != nil {
-		return re
-	}
+	dir := fileUrlPath
 	// 生成新的文件名
 	filename := handel.Filename
 
@@ -178,15 +174,12 @@ func (c File) uploadImage(from, albumId string) (re info.Re) {
 	}
 
 	toPath := dir + "/" + filename
-	err = ioutil.WriteFile(toPath, data, 0777)
-	if err != nil {
+	// 存入 GridFS (不再落磁盘)
+	if err := db.SaveFile(toPath, data); err != nil {
 		LogJ(err)
 		return re
 	}
-	// 改变成gif图片
-	_, toPathGif := TransToGif(toPath, 0, true)
-	filename = GetFilename(toPathGif)
-	filesize := GetFilesize(toPathGif)
+	filesize := int64(len(data))
 	fileUrlPath += "/" + filename
 	resultCode = 1
 	resultMsg = "Upload Success!"
@@ -197,7 +190,7 @@ func (c File) uploadImage(from, albumId string) (re info.Re) {
 		Path:  fileUrlPath,
 		Size:  filesize}
 
-	id := bson.NewObjectId()
+	id := bson.NewObjectID()
 	fileInfo.FileId = id
 	fileId = id.Hex()
 
@@ -241,9 +234,11 @@ func (c File) OutputImage(noteId, fileId string) revel.Result {
 	if path == "" {
 		return c.RenderText("")
 	}
-	fn := revel.BasePath + "/" + strings.TrimLeft(path, "/")
-	file, _ := os.Open(fn)
-	return c.RenderFile(file, revel.Inline) // revel.Attachment
+	rd, size, err := db.ReadFileReader(path)
+	if err != nil {
+		return c.RenderText("")
+	}
+	return &revel.BinaryResult{Reader: rd, Name: db.PathBase(path), Length: size, Delivery: revel.Inline}
 }
 
 // 协作时复制图片到owner
@@ -262,19 +257,26 @@ func (c File) CopyHttpImage(src string) revel.Result {
 	// 生成上传路径
 	newGuid := NewGuid()
 	userId := c.GetUserId()
-	// fileUrlPath := "files/" + Digest3(userId) + "/" + userId + "/" + Digest2(newGuid) + "/images"
 	fileUrlPath := "files/" + GetRandomFilePath(userId, newGuid) + "/images"
-	dir := revel.BasePath + "/" + fileUrlPath
-	err := os.MkdirAll(dir, 0755)
-	if err != nil {
-		return c.RenderJSON(re)
-	}
-	filesize, filename, _, ok := netutil.WriteUrl(src, dir)
 
-	if !ok {
+	// 抓取远端内容, 直接存入 GridFS
+	content, err := netutil.GetContent(src)
+	if err != nil || content == nil {
 		re.Msg = "copy error"
 		return c.RenderJSON(re)
 	}
+	// 根据 url 得到扩展名
+	urlNoQuery := src
+	if i := strings.IndexAny(urlNoQuery, "?#"); i >= 0 {
+		urlNoQuery = urlNoQuery[:i]
+	}
+	_, ext := SplitFilename(urlNoQuery)
+	filename := newGuid + ext
+	if err = db.SaveFile(fileUrlPath+"/"+filename, content); err != nil {
+		re.Msg = "copy error"
+		return c.RenderJSON(re)
+	}
+	filesize := int64(len(content))
 
 	// File
 	fileInfo := info.File{Name: filename,
@@ -282,7 +284,7 @@ func (c File) CopyHttpImage(src string) revel.Result {
 		Path:  fileUrlPath + "/" + filename,
 		Size:  filesize}
 
-	id := bson.NewObjectId()
+	id := bson.NewObjectID()
 	fileInfo.FileId = id
 
 	re.Id = id.Hex()

@@ -8,7 +8,8 @@ import (
 	"github.com/leanote/leanote/app/db"
 	"github.com/leanote/leanote/app/info"
 	. "github.com/leanote/leanote/app/lea"
-	"gopkg.in/mgo.v2/bson"
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo/options"
 	"html/template"
 	"net/smtp"
 	"strconv"
@@ -286,7 +287,7 @@ func (this *EmailService) SendCommentEmail(note info.Note, comment info.BlogComm
 
 	toUserId := note.UserId.Hex()
 	// 表示回复回复的内容, 那么发送给之前回复的
-	if comment.CommentId != "" {
+	if !comment.CommentId.IsZero() {
 		toUserId = comment.UserId.Hex()
 	}
 	toUserInfo := userService.GetUserInfo(toUserId) // 被评论者
@@ -510,16 +511,16 @@ func (this *EmailService) SendEmailToEmails(emails []string, subject, body strin
 
 // 添加邮件日志
 func (this *EmailService) AddEmailLog(email, subject, body string, ok bool, msg string) {
-	log := info.EmailLog{LogId: bson.NewObjectId(), Email: email, Subject: subject, Body: body, Ok: ok, Msg: msg, CreatedTime: time.Now()}
+	log := info.EmailLog{LogId: bson.NewObjectID(), Email: email, Subject: subject, Body: body, Ok: ok, Msg: msg, CreatedTime: time.Now()}
 	db.Insert(db.EmailLogs, log)
 }
 
 // 展示邮件日志
 
 func (this *EmailService) DeleteEmails(ids []string) bool {
-	idsO := make([]bson.ObjectId, len(ids))
+	idsO := make([]bson.ObjectID, len(ids))
 	for i, id := range ids {
-		idsO[i] = bson.ObjectIdHex(id)
+		idsO[i] = db.MustObjectID(id)
 	}
 	db.DeleteAll(db.EmailLogs, bson.M{"_id": bson.M{"$in": idsO}})
 
@@ -530,16 +531,15 @@ func (this *EmailService) ListEmailLogs(pageNumber, pageSize int, sortField stri
 	skipNum, sortFieldR := parsePageAndSort(pageNumber, pageSize, sortField, isAsc)
 	query := bson.M{}
 	if email != "" {
-		query["Email"] = bson.M{"$regex": bson.RegEx{".*?" + email + ".*", "i"}}
+		query["Email"] = bson.M{"$regex": bson.Regex{".*?" + email + ".*", "i"}}
 	}
-	q := db.EmailLogs.Find(query)
 	// 总记录数
-	count, _ := q.Count()
+	count := db.Count(db.EmailLogs, query)
 	// 列表
-	q.Sort(sortFieldR).
-		Skip(skipNum).
-		Limit(pageSize).
-		All(&emailLogs)
+	db.All(db.EmailLogs, query, options.Find().
+		SetSort(db.BuildSort(sortFieldR)).
+		SetSkip(int64(skipNum)).
+		SetLimit(int64(pageSize)), &emailLogs)
 	page = info.NewPage(pageNumber, pageSize, count, nil)
 	return
 }

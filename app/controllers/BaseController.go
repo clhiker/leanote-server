@@ -5,7 +5,8 @@ import (
 	"github.com/leanote/leanote/app/info"
 	"github.com/leanote/leanote/app/lea/i18n"
 	"github.com/revel/revel"
-	"gopkg.in/mgo.v2/bson"
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/leanote/leanote/app/db"
 	//	. "github.com/leanote/leanote/app/lea"
 	//	"io/ioutil"
 	//	"fmt"
@@ -37,12 +38,12 @@ func (c BaseController) HasLogined() bool {
 	return c.GetUserId() != ""
 }
 
-func (c BaseController) GetObjectUserId() bson.ObjectId {
+func (c BaseController) GetObjectUserId() bson.ObjectID {
 	userId := c.GetUserId()
 	if userId != "" {
-		return bson.ObjectIdHex(userId)
+		return db.MustObjectID(userId)
 	}
-	return ""
+	return bson.NilObjectID
 }
 
 func (c BaseController) GetEmail() string {
@@ -85,7 +86,7 @@ func (c BaseController) GetSession(key string) string {
 	return v.(string)
 }
 func (c BaseController) SetSession(userInfo info.User) {
-	if userInfo.UserId.Hex() != "" {
+	if !userInfo.UserId.IsZero() {
 		c.Session["UserId"] = userInfo.UserId.Hex()
 		c.Session["Email"] = userInfo.Email
 		c.Session["Username"] = userInfo.Username

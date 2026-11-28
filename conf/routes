@@ -114,15 +114,18 @@ GET		/preview						Preview.Index
 
 # Map static resources from the /app/public folder to the /public path
 GET     /favicon.ico                            Static.Serve("public/images/favicon.ico")
+# /public/upload/* 由 GridFS 提供 (头像/主题等用户文件), 必须放在 /public/* 之前
+GET     /public/upload/*filepath                StaticFS.ServeUpload
 GET     /public/*filepath                       Static.Serve("public")
 GET     /js/*filepath                       Static.Serve("public/js")
+GET     /libs/*filepath                       Static.Serve("public/libs")
 GET     /images/*filepath                       Static.Serve("public/images")
 GET     /img/*filepath                       Static.Serve("public/img")
 GET     /css/*filepath                       Static.Serve("public/css")
 GET     /fonts/*filepath                       Static.Serve("public/fonts")
 GET     /tinymce/*filepath                       Static.Serve("public/tinymce")
 #GET     /plugins/*filepath                       Static.Serve("public/tinymce/plugins")
-GET     /upload/*filepath                       Static.Serve("public/upload")
+GET     /upload/*filepath                       StaticFS.ServeUpload
 
 # member
 # the prefix of member's controllername is "Member"

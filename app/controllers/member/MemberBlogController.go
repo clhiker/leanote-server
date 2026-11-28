@@ -2,6 +2,7 @@ package member
 
 import (
 	"fmt"
+	"github.com/leanote/leanote/app/db"
 	"github.com/leanote/leanote/app/info"
 	. "github.com/leanote/leanote/app/lea"
 	"github.com/revel/revel"
@@ -263,7 +264,7 @@ func (c MemberBlog) UpdateTheme(themeId string, isNew int) revel.Result {
 	userId := c.GetUserId()
 
 	theme := themeService.GetTheme(userId, themeId)
-	if theme.ThemeId == "" {
+	if theme.ThemeId.IsZero() {
 		return c.E404()
 	}
 	c.ViewArgs["theme"] = theme
@@ -363,10 +364,9 @@ func (c MemberBlog) uploadImage(themeId string) (re info.Re) {
 	// 	return re
 	// }
 	// defer file.Close()
-	// 生成上传路径
-	dir := themeService.GetThemeAbsolutePath(c.GetUserId(), themeId) + "/images"
-	err := os.MkdirAll(dir, 0755)
-	if err != nil {
+	// 生成上传路径 (主题目录 + /images)
+	themePath := themeService.GetThemePath(c.GetUserId(), themeId)
+	if themePath == "" {
 		return re
 	}
 	// 生成新的文件名
@@ -380,13 +380,6 @@ func (c MemberBlog) uploadImage(themeId string) (re info.Re) {
 		return re
 	}
 
-	filename = filename
-	// data, err := ioutil.ReadAll(file)
-	// if err != nil {
-	// 	LogJ(err)
-	// 	return re
-	// }
-
 	// > 2M?
 	if len(data) > 5*1024*1024 {
 		resultCode = 0
@@ -394,13 +387,12 @@ func (c MemberBlog) uploadImage(themeId string) (re info.Re) {
 		return re
 	}
 
-	toPath := dir + "/" + filename
-	err = ioutil.WriteFile(toPath, data, 0777)
-	if err != nil {
+	toPath := themePath + "/images/" + filename
+	// 存入 GridFS
+	if err := db.SaveFile(toPath, data); err != nil {
 		LogJ(err)
 		return re
 	}
-	TransToGif(toPath, 0, true)
 	resultCode = 1
 	resultMsg = "上传成功!"
 

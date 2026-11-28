@@ -1,14 +1,14 @@
 package info
 
 import (
-	"gopkg.in/mgo.v2/bson"
+	"go.mongodb.org/mongo-driver/v2/bson"
 	"time"
 )
 
 type File struct {
-	FileId         bson.ObjectId `bson:"_id,omitempty"` //
-	UserId         bson.ObjectId `bson:"UserId"`
-	AlbumId        bson.ObjectId `bson:"AlbumId"`
+	FileId         bson.ObjectID `bson:"_id,omitempty"` //
+	UserId         bson.ObjectID `bson:"UserId"`
+	AlbumId        bson.ObjectID `bson:"AlbumId"`
 	Name           string        `Name`  // file name
 	Title          string        `Title` // file name or user defined for search
 	Size           int64         `Size`  // file size (byte)
@@ -17,5 +17,5 @@ type File struct {
 	IsDefaultAlbum bool          `IsDefaultAlbum`
 	CreatedTime    time.Time     `CreatedTime`
 
-	FromFileId bson.ObjectId `bson:"FromFileId,omitempty"` // copy from fileId, for collaboration
+	FromFileId bson.ObjectID `bson:"FromFileId,omitempty"` // copy from fileId, for collaboration
 }

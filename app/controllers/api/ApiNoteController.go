@@ -5,7 +5,8 @@ import (
 	//	"encoding/json"
 	"github.com/leanote/leanote/app/info"
 	. "github.com/leanote/leanote/app/lea"
-	"gopkg.in/mgo.v2/bson"
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/leanote/leanote/app/db"
 	"os"
 	"os/exec"
 	// "strings"
@@ -58,7 +59,7 @@ func (c ApiNote) GetSyncNotes(afterUsn, maxEntry int) revel.Result {
 // 得到笔记本下的笔记
 // [OK]
 func (c ApiNote) GetNotes(notebookId string) revel.Result {
-	if notebookId != "" && !bson.IsObjectIdHex(notebookId) {
+	if notebookId != "" && !db.IsValidID(notebookId) {
 		re := info.NewApiRe()
 		re.Msg = "notebookIdInvalid"
 		return c.RenderJSON(re)
@@ -124,14 +125,14 @@ func (c ApiNote) GetTrashNotes() revel.Result {
 }
 */
 func (c ApiNote) GetNote(noteId string) revel.Result {
-	if !bson.IsObjectIdHex(noteId) {
+	if !db.IsValidID(noteId) {
 		re := info.NewApiRe()
 		re.Msg = "noteIdInvalid"
 		return c.RenderJSON(re)
 	}
 
 	note := noteService.GetNote(noteId, c.getUserId())
-	if note.NoteId == "" {
+	if note.NoteId.IsZero() {
 		re := info.NewApiRe()
 		re.Msg = "notExists"
 		return c.RenderJSON(re)
@@ -213,13 +214,13 @@ func (c ApiNote) GetNoteContent(noteId string) revel.Result {
 // 添加笔记
 // [OK]
 func (c ApiNote) AddNote(noteOrContent info.ApiNote) revel.Result {
-	userId := bson.ObjectIdHex(c.getUserId())
+	userId := db.MustObjectID(c.getUserId())
 	re := info.NewRe()
 	myUserId := userId
 	// 为共享新建?
 	/*
 		if noteOrContent.FromUserId != "" {
-			userId = bson.ObjectIdHex(noteOrContent.FromUserId)
+			userId = db.MustObjectID(noteOrContent.FromUserId)
 		}
 	*/
 	//	Log(noteOrContent.Title)
@@ -234,12 +235,12 @@ func (c ApiNote) AddNote(noteOrContent info.ApiNote) revel.Result {
 		}
 	*/
 	//	return c.RenderJSON(re)
-	if noteOrContent.NotebookId == "" || !bson.IsObjectIdHex(noteOrContent.NotebookId) {
+	if noteOrContent.NotebookId == "" || !db.IsValidID(noteOrContent.NotebookId) {
 		re.Msg = "notebookIdNotExists"
 		return c.RenderJSON(re)
 	}
 
-	noteId := bson.NewObjectId()
+	noteId := bson.NewObjectID()
 	// TODO 先上传图片/附件, 如果不成功, 则返回false
 	//
 	attachNum := 0
@@ -286,7 +287,7 @@ func (c ApiNote) AddNote(noteOrContent info.ApiNote) revel.Result {
 
 	note := info.Note{UserId: userId,
 		NoteId:     noteId,
-		NotebookId: bson.ObjectIdHex(noteOrContent.NotebookId),
+		NotebookId: db.MustObjectID(noteOrContent.NotebookId),
 		Title:      noteOrContent.Title,
 		Tags:       noteOrContent.Tags,
 		Desc:       noteOrContent.Desc,
@@ -316,7 +317,7 @@ func (c ApiNote) AddNote(noteOrContent info.ApiNote) revel.Result {
 
 	note = noteService.AddNoteAndContentApi(note, noteContent, myUserId)
 
-	if note.NoteId == "" {
+	if note.NoteId.IsZero() {
 		re.Ok = false
 		return c.RenderJSON(re)
 	}
@@ -366,7 +367,7 @@ func (c ApiNote) UpdateNote(noteOrContent info.ApiNote) revel.Result {
 	// 先判断USN的问题, 因为很可能添加完附件后, 会有USN冲突, 这时附件就添错了
 	userId := c.getUserId()
 	note := noteService.GetNote(noteId, userId)
-	if note.NoteId == "" {
+	if note.NoteId.IsZero() {
 		re.Msg = "notExists"
 		return c.RenderJSON(re)
 	}
@@ -465,9 +466,9 @@ func (c ApiNote) UpdateNote(noteOrContent info.ApiNote) revel.Result {
 	}
 
 	if c.Has("NotebookId") {
-		if bson.IsObjectIdHex(noteOrContent.NotebookId) {
+		if db.IsValidID(noteOrContent.NotebookId) {
 			needUpdateNote = true
-			noteUpdate["NotebookId"] = bson.ObjectIdHex(noteOrContent.NotebookId)
+			noteUpdate["NotebookId"] = db.MustObjectID(noteOrContent.NotebookId)
 		}
 	}
 
@@ -573,7 +574,7 @@ func (c ApiNote) ExportPdf(noteId string) revel.Result {
 	}
 
 	note := noteService.GetNoteById(noteId)
-	if note.NoteId == "" {
+	if note.NoteId.IsZero() {
 		re.Msg = "noteNotExists"
 		return c.RenderJSON(re)
 	}

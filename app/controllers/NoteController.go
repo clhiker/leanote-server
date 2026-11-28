@@ -5,7 +5,8 @@ import (
 	//	"encoding/json"
 	"github.com/leanote/leanote/app/info"
 	. "github.com/leanote/leanote/app/lea"
-	"gopkg.in/mgo.v2/bson"
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/leanote/leanote/app/db"
 	"os"
 	"os/exec"
 	"regexp"
@@ -54,7 +55,7 @@ func (c Note) Index(noteId, online string) revel.Result {
 		if IsObjectId(noteId) {
 			note := noteService.GetNoteById(noteId)
 
-			if note.NoteId != "" {
+			if !note.NoteId.IsZero() {
 				var noteOwner = note.UserId.Hex()
 				noteContent = noteService.GetNoteContent(noteId, noteOwner)
 
@@ -181,12 +182,12 @@ func (c Note) UpdateNoteOrContent(noteOrContent info.NoteOrContent) revel.Result
 		//		myUserId := userId
 		// 为共享新建?
 		if noteOrContent.FromUserId != "" {
-			userId = bson.ObjectIdHex(noteOrContent.FromUserId)
+			userId = db.MustObjectID(noteOrContent.FromUserId)
 		}
 
 		note := info.Note{UserId: userId,
-			NoteId:     bson.ObjectIdHex(noteOrContent.NoteId),
-			NotebookId: bson.ObjectIdHex(noteOrContent.NotebookId),
+			NoteId:     db.MustObjectID(noteOrContent.NoteId),
+			NotebookId: db.MustObjectID(noteOrContent.NotebookId),
 			Title:      noteOrContent.Title,
 			Src: noteOrContent.Src, // 来源
 			Tags:       strings.Split(noteOrContent.Tags, ","),
@@ -332,7 +333,7 @@ func (c Note) ToPdf(noteId, appKey string) revel.Result {
 		return c.RenderText("auth error")
 	}
 	note := noteService.GetNoteById(noteId)
-	if note.NoteId == "" {
+	if note.NoteId.IsZero() {
 		return c.RenderText("no note")
 	}
 
@@ -413,7 +414,7 @@ func (c Note) ExportPdf(noteId string) revel.Result {
 	re := info.NewRe()
 	userId := c.GetUserId()
 	note := noteService.GetNoteById(noteId)
-	if note.NoteId == "" {
+	if note.NoteId.IsZero() {
 		re.Msg = "No Note"
 		return c.RenderText("error")
 	}

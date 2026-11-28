@@ -1,7 +1,6 @@
 package route
 
 import (
-	"github.com/leanote/leanote/app/db"
 	"github.com/revel/revel"
 		// . "github.com/leanote/leanote/app/lea"
 	"net/url"
@@ -48,8 +47,7 @@ func RouterFilter(c *revel.Controller, fc []revel.Filter) {
 	*/
 	if route.ControllerName != "Static" {
 
-		// 检查mongodb 是否lost
-		db.CheckMongoSessionLost()
+		// 官方驱动自带连接池与自动重连, 无需每次请求 Ping
 
 		// /api/file/getImage -> App\file (/api/file/getImage)
 		// App\auth

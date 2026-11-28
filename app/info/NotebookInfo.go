@@ -1,16 +1,16 @@
 package info
 
 import (
-	"gopkg.in/mgo.v2/bson"
+	"go.mongodb.org/mongo-driver/v2/bson"
 	"time"
 )
 
 // 在数据库中每个
 // 修改字段必须要在NotebookService中修改ParseAndSortNotebooks(没有匿名字段), 以后重构
 type Notebook struct {
-	NotebookId       bson.ObjectId `bson:"_id,omitempty"` // 必须要设置bson:"_id" 不然mgo不会认为是主键
-	UserId           bson.ObjectId `bson:"UserId"`
-	ParentNotebookId bson.ObjectId `bson:"ParentNotebookId,omitempty"` // 上级
+	NotebookId       bson.ObjectID `bson:"_id,omitempty"` // 必须要设置bson:"_id" 不然mgo不会认为是主键
+	UserId           bson.ObjectID `bson:"UserId"`
+	ParentNotebookId bson.ObjectID `bson:"ParentNotebookId,omitempty"` // 上级
 	Seq              int           `Seq`                               // 排序
 	Title            string        `Title`                             // 标题
 	UrlTitle         string        `UrlTitle`                          // Url标题 2014/11.11加

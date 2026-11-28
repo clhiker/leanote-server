@@ -85,7 +85,7 @@
 		        	<label><input type="radio" name="perm_{{$groupId}}" {{if $share.Perm}}checked="checked"{{end}} value="1" class="group-perm"> {{msg $ "writable"}}</label>
 	        	</td>
         		<td> <!-- 有userId 证明已分享 -->
-        			{{if $share.UserId}}
+        			{{if not $share.UserId.IsZero}}
         				<button class="btn btn-success btn-share-or-not">已分享</button>
         			{{else}}
         				<button class="btn btn-default btn-share-or-not">未分享</button>

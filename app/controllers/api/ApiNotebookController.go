@@ -4,7 +4,8 @@ import (
 	"github.com/leanote/leanote/app/info"
 	. "github.com/leanote/leanote/app/lea"
 	"github.com/revel/revel"
-	"gopkg.in/mgo.v2/bson"
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/leanote/leanote/app/db"
 	//	"io/ioutil"
 )
 
@@ -67,12 +68,12 @@ func (c ApiNotebook) GetNotebooks() revel.Result {
 // 添加notebook
 // [OK]
 func (c ApiNotebook) AddNotebook(title, parentNotebookId string, seq int) revel.Result {
-	notebook := info.Notebook{NotebookId: bson.NewObjectId(),
+	notebook := info.Notebook{NotebookId: bson.NewObjectID(),
 		Title:  title,
 		Seq:    seq,
-		UserId: bson.ObjectIdHex(c.getUserId())}
-	if parentNotebookId != "" && bson.IsObjectIdHex(parentNotebookId) {
-		notebook.ParentNotebookId = bson.ObjectIdHex(parentNotebookId)
+		UserId: db.MustObjectID(c.getUserId())}
+	if parentNotebookId != "" && db.IsValidID(parentNotebookId) {
+		notebook.ParentNotebookId = db.MustObjectID(parentNotebookId)
 	}
 	re := info.NewRe()
 	re.Ok, notebook = notebookService.AddNotebook(notebook)

@@ -1,14 +1,14 @@
 package info
 
 import (
-	"gopkg.in/mgo.v2/bson"
+	"go.mongodb.org/mongo-driver/v2/bson"
 	"time"
 )
 
 // 配置, 每一个配置一行记录
 type Config struct {
-	ConfigId    bson.ObjectId       `bson:"_id"`
-	UserId      bson.ObjectId       `UserId`
+	ConfigId    bson.ObjectID       `bson:"_id"`
+	UserId      bson.ObjectID       `UserId`
 	Key         string              `Key`
 	ValueStr    string              `ValueStr,omitempty`    // "1"
 	ValueArr    []string            `ValueArr,omitempty`    // ["1","b","c"]

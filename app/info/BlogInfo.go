@@ -1,7 +1,7 @@
 package info
 
 import (
-	"gopkg.in/mgo.v2/bson"
+	"go.mongodb.org/mongo-driver/v2/bson"
 	"time"
 )
 
@@ -35,7 +35,7 @@ type UserBlogStyle struct {
 
 // 每个用户一份博客设置信息
 type UserBlog struct {
-	UserId   bson.ObjectId `bson:"_id"` // 谁的
+	UserId   bson.ObjectID `bson:"_id"` // 谁的
 	Logo     string        `Logo`
 	Title    string        `Title`    // 标题
 	SubTitle string        `SubTitle` // 副标题
@@ -49,7 +49,7 @@ type UserBlog struct {
 	Style string `Style` // 风格
 	Css   string `Css`   // 自定义css
 
-	ThemeId   bson.ObjectId `ThemeId,omitempty`         // 主题Id
+	ThemeId   bson.ObjectID `ThemeId,omitempty`         // 主题Id
 	ThemePath string        `bson:"ThemePath" json:"-"` // 不存值, 从Theme中获取, 相对路径 public/
 
 	CateIds []string            `CateIds,omitempty` // 分类Id, 排序好的
@@ -66,7 +66,7 @@ type UserBlog struct {
 
 // 博客统计信息
 type BlogStat struct {
-	NoteId     bson.ObjectId `bson:"_id,omitempty"`
+	NoteId     bson.ObjectID `bson:"_id,omitempty"`
 	ReadNum    int           `ReadNum,omitempty`    // 阅读次数 2014/9/28
 	LikeNum    int           `LikeNum,omitempty`    // 点赞次数 2014/9/28
 	CommentNum int           `CommentNum,omitempty` // 评论次数 2014/9/28
@@ -74,8 +74,8 @@ type BlogStat struct {
 
 // 单页
 type BlogSingle struct {
-	SingleId    bson.ObjectId `bson:"_id,omitempty"`
-	UserId      bson.ObjectId `UserId`
+	SingleId    bson.ObjectID `bson:"_id,omitempty"`
+	UserId      bson.ObjectID `UserId`
 	Title       string        `Title`
 	UrlTitle    string        `UrlTitle` // 2014/11/11
 	Content     string        `Content`
@@ -88,22 +88,22 @@ type BlogSingle struct {
 
 // 点赞记录
 type BlogLike struct {
-	LikeId      bson.ObjectId `bson:"_id,omitempty"`
-	NoteId      bson.ObjectId `NoteId`
-	UserId      bson.ObjectId `UserId`
+	LikeId      bson.ObjectID `bson:"_id,omitempty"`
+	NoteId      bson.ObjectID `NoteId`
+	UserId      bson.ObjectID `UserId`
 	CreatedTime time.Time     `CreatedTime`
 }
 
 // 评论
 type BlogComment struct {
-	CommentId bson.ObjectId `bson:"_id,omitempty"`
-	NoteId    bson.ObjectId `NoteId`
+	CommentId bson.ObjectID `bson:"_id,omitempty"`
+	NoteId    bson.ObjectID `NoteId`
 
-	UserId  bson.ObjectId `UserId`  // UserId回复ToUserId
+	UserId  bson.ObjectID `UserId`  // UserId回复ToUserId
 	Content string        `Content` // 评论内容
 
-	ToCommentId bson.ObjectId `ToCommendId,omitempty` // 对某条评论进行回复
-	ToUserId    bson.ObjectId `ToUserId,omitempty`    // 为空表示直接评论, 不回空表示回复某人
+	ToCommentId bson.ObjectID `ToCommendId,omitempty` // 对某条评论进行回复
+	ToUserId    bson.ObjectID `ToUserId,omitempty`    // 为空表示直接评论, 不回空表示回复某人
 
 	LikeNum     int      `LikeNum`     // 点赞次数, 评论也可以点赞
 	LikeUserIds []string `LikeUserIds` // 点赞的用户ids

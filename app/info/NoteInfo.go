@@ -1,17 +1,17 @@
 package info
 
 import (
-	"gopkg.in/mgo.v2/bson"
+	"go.mongodb.org/mongo-driver/v2/bson"
 	"time"
 )
 
 // 只存笔记基本信息
 // 内容不存放
 type Note struct {
-	NoteId        bson.ObjectId `bson:"_id,omitempty"`           // 必须要设置bson:"_id" 不然mgo不会认为是主键
-	UserId        bson.ObjectId `bson:"UserId"`                  // 谁的
-	CreatedUserId bson.ObjectId `bson:"CreatedUserId,omitempty"` // 谁创建的(UserId != CreatedUserId, 是因为共享). 只是共享才有, 默认为空, 不存 必须要加omitempty
-	NotebookId    bson.ObjectId `bson:"NotebookId"`
+	NoteId        bson.ObjectID `bson:"_id,omitempty"`           // 必须要设置bson:"_id" 不然mgo不会认为是主键
+	UserId        bson.ObjectID `bson:"UserId"`                  // 谁的
+	CreatedUserId bson.ObjectID `bson:"CreatedUserId,omitempty"` // 谁创建的(UserId != CreatedUserId, 是因为共享). 只是共享才有, 默认为空, 不存 必须要加omitempty
+	NotebookId    bson.ObjectID `bson:"NotebookId"`
 	Title         string        `Title` // 标题
 	Desc          string        `Desc`  // 描述, 非html
 
@@ -41,7 +41,7 @@ type Note struct {
 	UpdatedTime   time.Time     `UpdatedTime`
 	RecommendTime time.Time     `RecommendTime,omitempty` // 推荐时间
 	PublicTime    time.Time     `PublicTime,omitempty`    // 发表时间, 公开为博客则设置
-	UpdatedUserId bson.ObjectId `bson:"UpdatedUserId"`    // 如果共享了, 并可写, 那么可能是其它他修改了
+	UpdatedUserId bson.ObjectID `bson:"UpdatedUserId"`    // 如果共享了, 并可写, 那么可能是其它他修改了
 
 	// 2015/1/15, 更新序号
 	Usn int `Usn` // UpdateSequenceNum
@@ -51,8 +51,8 @@ type Note struct {
 
 // 内容
 type NoteContent struct {
-	NoteId bson.ObjectId `bson:"_id,omitempty"`
-	UserId bson.ObjectId `bson:"UserId"`
+	NoteId bson.ObjectID `bson:"_id,omitempty"`
+	UserId bson.ObjectID `bson:"UserId"`
 
 	IsBlog bool `IsBlog,omitempty` // 为了搜索博客
 
@@ -61,7 +61,7 @@ type NoteContent struct {
 
 	CreatedTime   time.Time     `CreatedTime`
 	UpdatedTime   time.Time     `UpdatedTime`
-	UpdatedUserId bson.ObjectId `bson:"UpdatedUserId"` // 如果共享了, 并可写, 那么可能是其它他修改了
+	UpdatedUserId bson.ObjectID `bson:"UpdatedUserId"` // 如果共享了, 并可写, 那么可能是其它他修改了
 }
 
 // 基本信息和内容在一起
@@ -73,13 +73,13 @@ type NoteAndContent struct {
 // 历史记录
 // 每一个历史记录对象
 type EachHistory struct {
-	UpdatedUserId bson.ObjectId `UpdatedUserId`
+	UpdatedUserId bson.ObjectID `UpdatedUserId`
 	UpdatedTime   time.Time     `UpdatedTime`
 	Content       string        `Content`
 }
 type NoteContentHistory struct {
-	NoteId    bson.ObjectId `bson:"_id,omitempty"`
-	UserId    bson.ObjectId `bson:"UserId"` // 所属者
+	NoteId    bson.ObjectID `bson:"_id,omitempty"`
+	UserId    bson.ObjectID `bson:"UserId"` // 所属者
 	Histories []EachHistory `Histories`
 }
 

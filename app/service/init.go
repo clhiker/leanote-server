@@ -3,8 +3,8 @@ package service
 import (
 	"github.com/leanote/leanote/app/db"
 	. "github.com/leanote/leanote/app/lea"
-	"gopkg.in/mgo.v2"
-	"gopkg.in/mgo.v2/bson"
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo"
 	"net/url"
 	"regexp"
 	"strconv"
@@ -133,9 +133,9 @@ func getUniqueUrlTitle(userId string, urlTitle string, types string, padding int
 	if padding > 1 {
 		urlTitle2 = urlTitle + "-" + strconv.Itoa(padding)
 	}
-	userIdO := bson.ObjectIdHex(userId)
+	userIdO := db.MustObjectID(userId)
 
-	var collection *mgo.Collection
+	var collection *mongo.Collection
 	if types == "note" {
 		collection = db.Notes
 	} else if types == "notebook" {
@@ -169,7 +169,7 @@ func GetUrTitle(userId string, title string, types string, id string) string {
 			urlTitle = subIdHalf(id)
 		}
 		// 不允许title是ObjectId
-	} else if bson.IsObjectIdHex(title) {
+	} else if db.IsValidID(title) {
 		urlTitle = subIdHalf(id)
 	}
 

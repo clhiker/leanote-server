@@ -4,7 +4,7 @@ import (
 	"github.com/leanote/leanote/app/db"
 	"github.com/leanote/leanote/app/info"
 	. "github.com/leanote/leanote/app/lea"
-	"gopkg.in/mgo.v2/bson"
+	"go.mongodb.org/mongo-driver/v2/bson"
 	"time"
 )
 
@@ -94,7 +94,9 @@ func (this *UpgradeService) UpgradeBetaToBeta2(userId string) (ok bool, msg stri
 	*/
 
 	// 删除索引
-	db.ShareNotes.DropIndex("UserId", "ToUserId", "NoteId")
+	c, cancel := db.Ctx()
+	defer cancel()
+	db.ShareNotes.Indexes().DropOne(c, "UserId_1_ToUserId_1_NoteId_1")
 	ok = true
 	msg = "success"
 	configService.UpdateGlobalStringConfig(userId, "UpgradeBetaToBeta2", "1")
@@ -115,7 +117,7 @@ func (this *UpgradeService) moveTag() {
 		if tagTitles != nil && len(tagTitles) > 0 {
 			for _, tagTitle := range tagTitles {
 				noteTag := info.NoteTag{}
-				noteTag.TagId = bson.NewObjectId()
+				noteTag.TagId = bson.NewObjectID()
 				noteTag.Count = 1
 				noteTag.Tag = tagTitle
 				noteTag.UserId = eachTag.UserId

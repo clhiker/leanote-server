@@ -1,15 +1,13 @@
 package api
 
 import (
-	"github.com/revel/revel"
-	"gopkg.in/mgo.v2/bson"
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/leanote/leanote/app/db"
 	//	"encoding/json"
 	"github.com/leanote/leanote/app/controllers"
 	"github.com/leanote/leanote/app/info"
 	. "github.com/leanote/leanote/app/lea"
-	"os"
 	//	"fmt"
-	"io/ioutil"
 	//	"fmt"
 	//	"math"
 	//	"strconv"
@@ -82,21 +80,15 @@ func (c ApiBaseContrller) uploadAttach(name string, noteId string) (ok bool, msg
 
 	// 生成上传路径
 	newGuid := NewGuid()
-	//	filePath :=	"files/" + Digest3(userId) + "/" + userId + "/" + Digest2(newGuid) + "/attachs"
 	filePath := "files/" + GetRandomFilePath(userId, newGuid) + "/attachs"
 
-	dir := revel.BasePath + "/" + filePath
-	err := os.MkdirAll(dir, 0755)
-	if err != nil {
-		return
-	}
 	// 生成新的文件名
 	filename := handel.Filename
 	_, ext := SplitFilename(filename) // .doc
 	filename = newGuid + ext
-	toPath := dir + "/" + filename
-	err = ioutil.WriteFile(toPath, data, 0777)
-	if err != nil {
+	toPath := filePath + "/" + filename
+	// 存入 GridFS
+	if err := db.SaveFile(toPath, data); err != nil {
 		return
 	}
 
@@ -105,12 +97,12 @@ func (c ApiBaseContrller) uploadAttach(name string, noteId string) (ok bool, msg
 	if ext != "" {
 		fileType = strings.ToLower(ext[1:])
 	}
-	filesize := GetFilesize(toPath)
-	fileInfo := info.Attach{AttachId: bson.NewObjectId(),
+	filesize := int64(len(data))
+	fileInfo := info.Attach{AttachId: bson.NewObjectID(),
 		Name:         filename,
 		Title:        handel.Filename,
-		NoteId:       bson.ObjectIdHex(noteId),
-		UploadUserId: bson.ObjectIdHex(userId),
+		NoteId:       db.MustObjectID(noteId),
+		UploadUserId: db.MustObjectID(userId),
 		Path:         filePath + "/" + filename,
 		Type:         fileType,
 		Size:         filesize}
@@ -145,27 +137,13 @@ func (c ApiBaseContrller) upload(name string, noteId string, isAttach bool) (ok 
 	newGuid := NewGuid()
 	// 生成上传路径
 	userId := c.getUserId()
-	// fileUrlPath := "files/" + Digest3(userId) + "/" + userId + "/" + Digest2(newGuid) + "/images"
 	fileUrlPath := "files/" + GetRandomFilePath(userId, newGuid) + "/images"
 
-	dir := revel.BasePath + "/" + fileUrlPath
-	err := os.MkdirAll(dir, 0755)
-	if err != nil {
-		return
-	}
 	// 生成新的文件名
 	filename := handel.Filename
 	_, ext := SplitFilename(filename)
-	// if ext != ".gif" && ext != ".jpg" && ext != ".png" && ext != ".bmp" && ext != ".jpeg" {
-	// 	msg = "notImage"
-	// 	return
-	// }
 
 	filename = newGuid + ext
-	// data, err := ioutil.ReadAll(file)
-	// if err != nil {
-	// 	return
-	// }
 
 	maxFileSize := configService.GetUploadSize("uploadImageSize")
 	if maxFileSize <= 0 {
@@ -178,19 +156,16 @@ func (c ApiBaseContrller) upload(name string, noteId string, isAttach bool) (ok 
 		return
 	}
 
-	toPath := dir + "/" + filename
-	err = ioutil.WriteFile(toPath, data, 0777)
-	if err != nil {
+	toPath := fileUrlPath + "/" + filename
+	// 存入 GridFS
+	if err := db.SaveFile(toPath, data); err != nil {
 		return
 	}
-	// 改变成gif图片
-	_, toPathGif := TransToGif(toPath, 0, true)
-	filename = GetFilename(toPathGif)
-	filesize := GetFilesize(toPathGif)
+	filesize := int64(len(data))
 	fileUrlPath += "/" + filename
 
 	// File
-	fileInfo := info.File{FileId: bson.NewObjectId(),
+	fileInfo := info.File{FileId: bson.NewObjectID(),
 		Name:  filename,
 		Title: handel.Filename,
 		Path:  fileUrlPath,

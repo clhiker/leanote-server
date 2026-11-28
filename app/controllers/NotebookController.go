@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"github.com/leanote/leanote/app/info"
 	"github.com/revel/revel"
-	"gopkg.in/mgo.v2/bson"
+	"github.com/leanote/leanote/app/db"
 	//	. "github.com/leanote/leanote/app/lea"
 	//	"io/ioutil"
 )
@@ -30,12 +30,12 @@ func (c Notebook) DeleteNotebook(notebookId string) revel.Result {
 
 // 添加notebook
 func (c Notebook) AddNotebook(notebookId, title, parentNotebookId string) revel.Result {
-	notebook := info.Notebook{NotebookId: bson.ObjectIdHex(notebookId),
+	notebook := info.Notebook{NotebookId: db.MustObjectID(notebookId),
 		Title:  title,
 		Seq:    -1,
 		UserId: c.GetObjectUserId()}
 	if parentNotebookId != "" {
-		notebook.ParentNotebookId = bson.ObjectIdHex(parentNotebookId)
+		notebook.ParentNotebookId = db.MustObjectID(parentNotebookId)
 	}
 
 	re, notebook := notebookService.AddNotebook(notebook)

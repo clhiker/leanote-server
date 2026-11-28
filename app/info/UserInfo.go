@@ -1,7 +1,7 @@
 package info
 
 import (
-	"gopkg.in/mgo.v2/bson"
+	"go.mongodb.org/mongo-driver/v2/bson"
 	"time"
 )
 
@@ -12,7 +12,7 @@ const (
 )
 
 type User struct {
-	UserId      bson.ObjectId `bson:"_id,omitempty"` // 必须要设置bson:"_id" 不然mgo不会认为是主键
+	UserId      bson.ObjectID `bson:"_id,omitempty"` // 必须要设置bson:"_id" 不然mgo不会认为是主键
 	Email       string        `Email`                // 全是小写
 	Verified    bool          `Verified`             // Email是否已验证过?
 	Username    string        `Username`             // 不区分大小写, 全是小写
@@ -41,7 +41,7 @@ type User struct {
 	ImageSize  int           `bson:"ImageSize" json:"-"`  // 图片大小
 	AttachNum  int           `bson:"AttachNum" json:"-"`  // 附件数量
 	AttachSize int           `bson:"AttachSize" json:"-"` // 附件大小
-	FromUserId bson.ObjectId `FromUserId,omitempty`       // 邀请的用户
+	FromUserId bson.ObjectID `FromUserId,omitempty`       // 邀请的用户
 
 	AccountType      string    `bson:"AccountType" json:"-"`      // normal(为空), premium
 	AccountStartTime time.Time `bson:"AccountStartTime" json:"-"` // 开始日期
@@ -79,7 +79,7 @@ type UserAndBlogUrl struct {
 
 // 用户与博客信息结合, 公开
 type UserAndBlog struct {
-	UserId    bson.ObjectId `bson:"_id,omitempty"` // 必须要设置bson:"_id" 不然mgo不会认为是主键
+	UserId    bson.ObjectID `bson:"_id,omitempty"` // 必须要设置bson:"_id" 不然mgo不会认为是主键
 	Email     string        `Email`                // 全是小写
 	Username  string        `Username`             // 不区分大小写, 全是小写
 	Logo      string        `Logo`

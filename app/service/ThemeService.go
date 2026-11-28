@@ -8,7 +8,8 @@ import (
 	. "github.com/leanote/leanote/app/lea"
 	"github.com/leanote/leanote/app/lea/archive"
 	"github.com/revel/revel"
-	"gopkg.in/mgo.v2/bson"
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo/options"
 	"html/template"
 	"io/ioutil"
 	"os"
@@ -99,7 +100,7 @@ func (this *ThemeService) getUserThemePath2(userId, themeId string) string {
 // 新建主题
 // 复制默认主题到文件夹下
 func (this *ThemeService) CopyDefaultTheme(userBlog info.UserBlog) (ok bool, themeId string) {
-	newThemeId := bson.NewObjectId()
+	newThemeId := bson.NewObjectID()
 	themeId = newThemeId.Hex()
 	userId := userBlog.UserId.Hex()
 	themePath := this.getUserThemePath(userId, themeId)
@@ -113,6 +114,8 @@ func (this *ThemeService) CopyDefaultTheme(userBlog info.UserBlog) (ok bool, the
 	if err != nil {
 		return
 	}
+	// 同步到 GridFS (数据库持久化, 不再依赖磁盘)
+	db.SyncDirToStorage(themePath, this.getUserThemePath2(userId, themeId))
 
 	// 保存到数据库中
 	theme, _ := this.getThemeConfig(themePath)
@@ -120,7 +123,7 @@ func (this *ThemeService) CopyDefaultTheme(userBlog info.UserBlog) (ok bool, the
 	theme.Path = this.getUserThemePath2(userId, themeId)
 	theme.CreatedTime = time.Now()
 	theme.UpdatedTime = theme.CreatedTime
-	theme.UserId = bson.ObjectIdHex(userId)
+	theme.UserId = db.MustObjectID(userId)
 
 	ok = db.Insert(db.Themes, theme)
 	return ok, themeId
@@ -131,7 +134,7 @@ func (this *ThemeService) CopyDefaultTheme(userBlog info.UserBlog) (ok bool, the
 func (this *ThemeService) NewThemeForFirst(userBlog info.UserBlog) (ok bool, themeId string) {
 	ok, themeId = this.CopyDefaultTheme(userBlog)
 	this.ActiveTheme(userBlog.UserId.Hex(), themeId)
-	// db.UpdateByQField(db.Themes, bson.M{"_id": bson.ObjectIdHex(themeId)}, "IsActive", true)
+	// db.UpdateByQField(db.Themes, bson.M{"_id": db.MustObjectID(themeId)}, "IsActive", true)
 	return
 }
 
@@ -139,7 +142,7 @@ func (this *ThemeService) NewThemeForFirst(userBlog info.UserBlog) (ok bool, the
 func (this *ThemeService) NewTheme(userId string) (ok bool, themeId string) {
 	userBlog := blogService.GetUserBlog(userId)
 	// 如果还没有主题, 那先复制旧的主题
-	if userBlog.ThemeId == "" {
+	if userBlog.ThemeId.IsZero() {
 		themeService.NewThemeForFirst(userBlog)
 	}
 	// 再copy一个默认主题
@@ -192,26 +195,26 @@ func (this *ThemeService) getThemeConfig(themePath string) (theme info.Theme, er
 
 func (this *ThemeService) GetTheme(userId, themeId string) info.Theme {
 	theme := info.Theme{}
-	db.GetByQ(db.Themes, bson.M{"_id": bson.ObjectIdHex(themeId), "UserId": bson.ObjectIdHex(userId)}, &theme)
+	db.GetByQ(db.Themes, bson.M{"_id": db.MustObjectID(themeId), "UserId": db.MustObjectID(userId)}, &theme)
 	return theme
 }
 func (this *ThemeService) GetThemeById(themeId string) info.Theme {
 	theme := info.Theme{}
-	db.GetByQ(db.Themes, bson.M{"_id": bson.ObjectIdHex(themeId)}, &theme)
+	db.GetByQ(db.Themes, bson.M{"_id": db.MustObjectID(themeId)}, &theme)
 	return theme
 }
 
 // 得到主题信息, 为了给博客用
 func (this *ThemeService) GetThemeInfo(themeId, style string) map[string]interface{} {
 	q := bson.M{}
-	if themeId == "" {
+	if db.MustObjectID(themeId).IsZero() {
 		if style == "" {
 			style = defaultStyle
 		}
 		q["Style"] = style
 		q["IsDefault"] = true
 	} else {
-		q["_id"] = bson.ObjectIdHex(themeId)
+		q["_id"] = db.MustObjectID(themeId)
 	}
 	theme := info.Theme{}
 	db.GetByQ(db.Themes, q, &theme)
@@ -225,12 +228,11 @@ func (this *ThemeService) GetUserThemes(userId string) (theme info.Theme, themes
 	theme = info.Theme{}
 	themes = []info.Theme{}
 
-	//	db.ListByQ(db.Themes, bson.M{"UserId": bson.ObjectIdHex(userId)}, &themes)
+	//	db.ListByQ(db.Themes, bson.M{"UserId": db.MustObjectID(userId)}, &themes)
 
 	// 创建时间逆序
-	query := bson.M{"UserId": bson.ObjectIdHex(userId)}
-	q := db.Themes.Find(query)
-	q.Sort("-CreatedTime").All(&themes)
+	query := bson.M{"UserId": db.MustObjectID(userId)}
+	db.All(db.Themes, query, options.Find().SetSort(db.BuildSort("-CreatedTime")), &themes)
 	if len(themes) == 0 {
 		userBlog := blogService.GetUserBlog(userId)
 		theme = this.getDefaultTheme(userBlog.Style)
@@ -279,7 +281,12 @@ func (this *ThemeService) GetTplContent(userId, themeId, filename string) string
 	if (!validateFilename(filename)) {
 		return ""
 	}
-	
+	// 优先从 GridFS 读
+	if rel := this.GetThemePath(userId, themeId); rel != "" {
+		if data, err := db.ReadStorageFile(rel + "/" + filename); err == nil {
+			return string(data)
+		}
+	}
 	path := this.GetThemeAbsolutePath(userId, themeId) + "/" + filename
 	return GetFileStrContent(path)
 }
@@ -287,7 +294,7 @@ func (this *ThemeService) GetTplContent(userId, themeId, filename string) string
 // 得到主题的绝对路径
 func (this *ThemeService) GetThemeAbsolutePath(userId, themeId string) string {
 	theme := info.Theme{}
-	db.GetByQWithFields(db.Themes, bson.M{"_id": bson.ObjectIdHex(themeId), "UserId": bson.ObjectIdHex(userId)}, []string{"Path"}, &theme)
+	db.GetByQWithFields(db.Themes, bson.M{"_id": db.MustObjectID(themeId), "UserId": db.MustObjectID(userId)}, []string{"Path"}, &theme)
 	if theme.Path != "" {
 		return revel.BasePath + "/" + theme.Path
 	}
@@ -295,7 +302,7 @@ func (this *ThemeService) GetThemeAbsolutePath(userId, themeId string) string {
 }
 func (this *ThemeService) GetThemePath(userId, themeId string) string {
 	theme := info.Theme{}
-	db.GetByQWithFields(db.Themes, bson.M{"_id": bson.ObjectIdHex(themeId), "UserId": bson.ObjectIdHex(userId)}, []string{"Path"}, &theme)
+	db.GetByQWithFields(db.Themes, bson.M{"_id": db.MustObjectID(themeId), "UserId": db.MustObjectID(userId)}, []string{"Path"}, &theme)
 	if theme.Path != "" {
 		return theme.Path
 	}
@@ -310,12 +317,20 @@ func (this *ThemeService) UpdateTplContent(userId, themeId, filename, content st
 
 	basePath := this.GetThemeAbsolutePath(userId, themeId)
 	path := basePath + "/" + filename
+	rel := this.GetThemePath(userId, themeId)
+	saveBoth := func(content string) bool {
+		okDisk := PutFileStrContent(path, content)
+		if rel != "" {
+			db.SaveFile(rel+"/"+filename, []byte(content))
+		}
+		return okDisk
+	}
 	if strings.Contains(filename, ".html") {
 		// Log(">>")
 		if ok, msg = this.ValidateTheme(basePath, filename, content); ok {
 			// 模板
 			if ok, msg = this.mustTpl(filename, content); ok {
-				ok = PutFileStrContent(path, content)
+				ok = saveBoth(content)
 			}
 		}
 		return
@@ -326,7 +341,7 @@ func (this *ThemeService) UpdateTplContent(userId, themeId, filename, content st
 			return false, fmt.Sprintf("%v", err)
 		}
 		// 正确, 更新theme信息
-		ok = db.UpdateByQMap(db.Themes, bson.M{"_id": bson.ObjectIdHex(themeId), "UserId": bson.ObjectIdHex(userId)},
+		ok = db.UpdateByQMap(db.Themes, bson.M{"_id": db.MustObjectID(themeId), "UserId": db.MustObjectID(userId)},
 			bson.M{
 				"Name":      theme.Name,
 				"Version":   theme.Version,
@@ -335,11 +350,11 @@ func (this *ThemeService) UpdateTplContent(userId, themeId, filename, content st
 				"Info":      theme.Info,
 			})
 		if ok {
-			ok = PutFileStrContent(path, content)
+			ok = saveBoth(content)
 		}
 		return
 	}
-	ok = PutFileStrContent(path, content)
+	ok = saveBoth(content)
 	return
 }
 
@@ -350,6 +365,9 @@ func (this *ThemeService) DeleteTpl(userId, themeId, filename string) (ok bool) 
 
 	path := this.GetThemeAbsolutePath(userId, themeId) + "/" + filename
 	ok = DeleteFile(path)
+	if rel := this.GetThemePath(userId, themeId); rel != "" {
+		db.DeleteStorageFile(rel + "/" + filename)
+	}
 	return
 }
 
@@ -371,14 +389,14 @@ func (this *ThemeService) mustTpl(filename, content string) (ok bool, msg string
 
 // 使用主题
 func (this *ThemeService) ActiveTheme(userId, themeId string) (ok bool) {
-	if db.Has(db.Themes, bson.M{"_id": bson.ObjectIdHex(themeId), "UserId": bson.ObjectIdHex(userId)}) {
+	if db.Has(db.Themes, bson.M{"_id": db.MustObjectID(themeId), "UserId": db.MustObjectID(userId)}) {
 		// 之前的设为false
-		db.UpdateByQField(db.Themes, bson.M{"UserId": bson.ObjectIdHex(userId), "IsActive": true}, "IsActive", false)
+		db.UpdateByQField(db.Themes, bson.M{"UserId": db.MustObjectID(userId), "IsActive": true}, "IsActive", false)
 		// 现在的设为true
-		db.UpdateByQField(db.Themes, bson.M{"_id": bson.ObjectIdHex(themeId)}, "IsActive", true)
+		db.UpdateByQField(db.Themes, bson.M{"_id": db.MustObjectID(themeId)}, "IsActive", true)
 
 		// UserBlog ThemeId
-		db.UpdateByQField(db.UserBlogs, bson.M{"_id": bson.ObjectIdHex(userId)}, "ThemeId", bson.ObjectIdHex(themeId))
+		db.UpdateByQField(db.UserBlogs, bson.M{"_id": db.MustObjectID(userId)}, "ThemeId", db.MustObjectID(themeId))
 		return true
 	}
 	return false
@@ -386,7 +404,7 @@ func (this *ThemeService) ActiveTheme(userId, themeId string) (ok bool) {
 
 // 删除主题
 func (this *ThemeService) DeleteTheme(userId, themeId string) (ok bool) {
-	return db.Delete(db.Themes, bson.M{"_id": bson.ObjectIdHex(themeId), "UserId": bson.ObjectIdHex(userId), "IsActive": false})
+	return db.Delete(db.Themes, bson.M{"_id": db.MustObjectID(themeId), "UserId": db.MustObjectID(userId), "IsActive": false})
 }
 
 // 公开主题, 只有管理员才有权限, 之前没公开的变成公开
@@ -395,7 +413,7 @@ func (this *ThemeService) PublicTheme(userId, themeId string) (ok bool) {
 	userInfo := userService.GetUserInfo(userId)
 	if userInfo.Username == configService.GetAdminUsername() {
 		theme := this.GetThemeById(themeId)
-		return db.UpdateByQField(db.Themes, bson.M{"UserId": bson.ObjectIdHex(userId), "_id": bson.ObjectIdHex(themeId)}, "IsDefault", !theme.IsDefault)
+		return db.UpdateByQField(db.Themes, bson.M{"UserId": db.MustObjectID(userId), "_id": db.MustObjectID(themeId)}, "IsDefault", !theme.IsDefault)
 	}
 	return false
 }
@@ -434,7 +452,7 @@ func (this *ThemeService) ExportTheme(userId, themeId string) (ok bool, path str
 // 导入主题
 // path == /llllllll/..../public/upload/.../aa.zip, 绝对路径
 func (this *ThemeService) ImportTheme(userId, path string) (ok bool, msg string) {
-	themeIdO := bson.NewObjectId()
+	themeIdO := bson.NewObjectID()
 	themeId := themeIdO.Hex()
 	targetPath := this.getUserThemePath(userId, themeId) // revel.BasePath + "/public/upload/" + userId + "/themes/" + themeId
 
@@ -454,6 +472,8 @@ func (this *ThemeService) ImportTheme(userId, path string) (ok bool, msg string)
 		DeleteFile(targetPath)
 		return
 	}
+	// 同步解压结果到 GridFS
+	db.SyncDirToStorage(targetPath, this.getUserThemePath2(userId, themeId))
 	// 解压成功, 那么新建之
 	// 保存到数据库中
 	theme, _ := this.getThemeConfig(targetPath)
@@ -467,7 +487,7 @@ func (this *ThemeService) ImportTheme(userId, path string) (ok bool, msg string)
 	theme.Path = this.getUserThemePath2(userId, themeId)
 	theme.CreatedTime = time.Now()
 	theme.UpdatedTime = theme.CreatedTime
-	theme.UserId = bson.ObjectIdHex(userId)
+	theme.UserId = db.MustObjectID(userId)
 
 	ok = db.Insert(db.Themes, theme)
 	if !ok {
@@ -496,12 +516,12 @@ func (this *ThemeService) upgradeThemeBeta2(userId, style string, isActive bool)
 		ok = false
 		return
 	}
-	themeIdO := bson.NewObjectId()
+	themeIdO := bson.NewObjectID()
 	theme.ThemeId = themeIdO
 	theme.Path = targetPath // public
 	theme.CreatedTime = time.Now()
 	theme.UpdatedTime = theme.CreatedTime
-	theme.UserId = bson.ObjectIdHex(userId)
+	theme.UserId = db.MustObjectID(userId)
 	theme.IsActive = isActive
 	theme.IsDefault = true
 	theme.Style = style
@@ -520,12 +540,12 @@ func (this *ThemeService) InstallTheme(userId, themeId string) (ok bool) {
 
 	// 用户之前是否有主题?
 	userBlog := blogService.GetUserBlog(userId)
-	if userBlog.ThemeId == "" {
+	if userBlog.ThemeId.IsZero() {
 		this.NewThemeForFirst(userBlog)
 	}
 
 	// 生成新主题
-	newThemeId := bson.NewObjectId()
+	newThemeId := bson.NewObjectID()
 	themeId = newThemeId.Hex()
 	themePath := this.getUserThemePath(userId, themeId)
 	err := os.MkdirAll(themePath, 0755)
@@ -545,7 +565,7 @@ func (this *ThemeService) InstallTheme(userId, themeId string) (ok bool) {
 	theme.Path = this.getUserThemePath2(userId, themeId)
 	theme.CreatedTime = time.Now()
 	theme.UpdatedTime = theme.CreatedTime
-	theme.UserId = bson.ObjectIdHex(userId)
+	theme.UserId = db.MustObjectID(userId)
 
 	ok = db.Insert(db.Themes, theme)
 

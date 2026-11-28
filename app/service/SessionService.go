@@ -4,7 +4,7 @@ import (
 	"github.com/leanote/leanote/app/db"
 	"github.com/leanote/leanote/app/info"
 	// . "github.com/leanote/leanote/app/lea"
-	"gopkg.in/mgo.v2/bson"
+	"go.mongodb.org/mongo-driver/v2/bson"
 	"time"
 	//	"strings"
 )
@@ -27,8 +27,8 @@ func (this *SessionService) Get(sessionId string) info.Session {
 	db.GetByQ(db.Sessions, bson.M{"SessionId": sessionId}, &session)
 
 	// 如果没有session, 那么插入一条之
-	if session.Id == "" {
-		session.Id = bson.NewObjectId()
+	if session.Id.IsZero() {
+		session.Id = bson.NewObjectID()
 		session.SessionId = sessionId
 		session.CreatedTime = time.Now()
 		session.UpdatedTime = session.CreatedTime

@@ -433,4 +433,8 @@ func init() {
 		service.ConfigS.InitGlobalConfigs()
 		api.InitService()
 	})
+	// 优雅关闭数据库连接
+	revel.OnAppStop(func() {
+		db.Close()
+	})
 }

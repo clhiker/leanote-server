@@ -10,7 +10,7 @@
 			<a class="btn btn-default btn-primary" href="/register">{{msg . "register"}}</a> 
 			&nbsp;
 			&nbsp;
-			{{if not .userInfo.UserId}}
+			{{if .userInfo.UserId.IsZero}}
 				<a class="btn btn-default" href="/login">{{msg . "login"}}</a>
 				&nbsp;
 				&nbsp;

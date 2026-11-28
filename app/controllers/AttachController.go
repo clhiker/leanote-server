@@ -4,14 +4,13 @@ import (
 	"github.com/revel/revel"
 	//	"encoding/json"
 	"archive/tar"
+	"bytes"
 	"compress/gzip"
 	"fmt"
 	"github.com/leanote/leanote/app/info"
 	. "github.com/leanote/leanote/app/lea"
-	"gopkg.in/mgo.v2/bson"
-	"io"
-	"io/ioutil"
-	"os"
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/leanote/leanote/app/db"
 	"strings"
 	"time"
 )
@@ -70,14 +69,8 @@ func (c Attach) uploadAttach(noteId string) (re info.Re) {
 	}
 
 	// 生成上传路径
-	//	filePath := "files/" + c.GetUserId() + "/attachs"
 	newGuid := NewGuid()
 	filePath := "files/" + GetRandomFilePath(c.GetUserId(), newGuid) + "/attachs"
-	dir := revel.BasePath + "/" + filePath
-	err := os.MkdirAll(dir, 0755)
-	if err != nil {
-		return re
-	}
 
 	handel := c.Params.Files["file"][0]
 
@@ -85,9 +78,9 @@ func (c Attach) uploadAttach(noteId string) (re info.Re) {
 	filename := handel.Filename
 	_, ext := SplitFilename(filename) // .doc
 	filename = newGuid + ext
-	toPath := dir + "/" + filename
-	err = ioutil.WriteFile(toPath, data, 0777)
-	if err != nil {
+	toPath := filePath + "/" + filename
+	// 存入 GridFS
+	if err := db.SaveFile(toPath, data); err != nil {
 		return re
 	}
 
@@ -96,16 +89,16 @@ func (c Attach) uploadAttach(noteId string) (re info.Re) {
 	if ext != "" {
 		fileType = strings.ToLower(ext[1:])
 	}
-	filesize := GetFilesize(toPath)
+	filesize := int64(len(data))
 	fileInfo = info.Attach{Name: filename,
 		Title:        handel.Filename,
-		NoteId:       bson.ObjectIdHex(noteId),
+		NoteId:       db.MustObjectID(noteId),
 		UploadUserId: c.GetObjectUserId(),
 		Path:         filePath + "/" + filename,
 		Type:         fileType,
 		Size:         filesize}
 
-	id := bson.NewObjectId()
+	id := bson.NewObjectID()
 	fileInfo.AttachId = id
 	fileId = id.Hex()
 	Ok, resultMsg = attachService.AddAttach(fileInfo, false)
@@ -143,15 +136,16 @@ func (c Attach) Download(attachId string) revel.Result {
 	if path == "" {
 		return c.RenderText("")
 	}
-	fn := revel.BasePath + "/" + strings.TrimLeft(path, "/")
-	file, _ := os.Open(fn)
-	return c.RenderBinary(file, attach.Title, revel.Attachment, time.Now()) // revel.Attachment
-	// return c.RenderFile(file, revel.Attachment) // revel.Attachment
+	rd, size, err := db.ReadFileReader(path)
+	if err != nil {
+		return c.RenderText("")
+	}
+	return &revel.BinaryResult{Reader: rd, Name: attach.Title, Length: size, Delivery: revel.Attachment}
 }
 
 func (c Attach) DownloadAll(noteId string) revel.Result {
 	note := noteService.GetNoteById(noteId)
-	if note.NoteId == "" {
+	if note.NoteId.IsZero() {
 		return c.RenderText("")
 	}
 	// 得到文件列表
@@ -173,61 +167,30 @@ func (c Attach) DownloadAll(noteId string) revel.Result {
 		filename = "all.tar.gz"
 	}
 
-	dir := revel.BasePath + "/files/attach_all"
-
-	if !MkdirAll(dir) {
-		return c.RenderText("error")
-	}
-
-	// file write
-	fw, err := os.Create(dir + "/" + filename)
-	if err != nil {
-		return c.RenderText("error")
-	}
-	// defer fw.Close() // 不需要关闭, 还要读取给用户下载
-
-	// gzip write
-	gw := gzip.NewWriter(fw)
-	defer gw.Close()
-
-	// tar write
+	// 打包到内存 (从 GridFS 读取各附件)
+	var buf bytes.Buffer
+	gw := gzip.NewWriter(&buf)
 	tw := tar.NewWriter(gw)
-	defer tw.Close()
 
-	// 遍历文件列表
 	for _, attach := range attachs {
-		fn := revel.BasePath + "/" + strings.TrimLeft(attach.Path, "/")
-		fr, err := os.Open(fn)
-		fileInfo, _ := fr.Stat()
+		data, err := db.ReadStorageFile(attach.Path)
 		if err != nil {
-			return c.RenderText("")
+			continue // 跳过缺失文件
 		}
-		defer fr.Close()
-
-		// 信息头
 		h := new(tar.Header)
 		h.Name = attach.Title
-		h.Size = fileInfo.Size()
-		h.Mode = int64(fileInfo.Mode())
-		h.ModTime = fileInfo.ModTime()
-
-		// 写信息头
-		err = tw.WriteHeader(h)
-		if err != nil {
-			panic(err)
+		h.Size = int64(len(data))
+		h.Mode = 0644
+		h.ModTime = time.Now()
+		if err = tw.WriteHeader(h); err != nil {
+			continue
 		}
-
-		// 写文件
-		_, err = io.Copy(tw, fr)
-		if err != nil {
-			panic(err)
+		if _, err = tw.Write(data); err != nil {
+			continue
 		}
 	} // for
 
-	//    tw.Close()
-	//    gw.Close()
-	//    fw.Close()
-	//    file, _ := os.Open(dir + "/" + filename)
-	// fw.Seek(0, 0)
-	return c.RenderBinary(fw, filename, revel.Attachment, time.Now()) // revel.Attachment
+	tw.Close()
+	gw.Close()
+	return &revel.BinaryResult{Reader: bytes.NewReader(buf.Bytes()), Name: filename, Delivery: revel.Attachment}
 }

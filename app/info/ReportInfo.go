@@ -1,19 +1,19 @@
 package info
 
 import (
-	"gopkg.in/mgo.v2/bson"
+	"go.mongodb.org/mongo-driver/v2/bson"
 	"time"
 )
 
 // 举报
 type Report struct {
-	ReportId bson.ObjectId `bson:"_id"`
-	NoteId   bson.ObjectId `NoteId`
+	ReportId bson.ObjectID `bson:"_id"`
+	NoteId   bson.ObjectID `NoteId`
 
-	UserId bson.ObjectId `UserId` // UserId回复ToUserId
+	UserId bson.ObjectID `UserId` // UserId回复ToUserId
 	Reason string        `Reason` // 评论内容
 
-	CommentId bson.ObjectId `CommendId,omitempty` // 对某条评论进行回复
+	CommentId bson.ObjectID `CommendId,omitempty` // 对某条评论进行回复
 
 	CreatedTime time.Time `CreatedTime`
 }

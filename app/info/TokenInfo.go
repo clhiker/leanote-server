@@ -1,7 +1,7 @@
 package info
 
 import (
-	"gopkg.in/mgo.v2/bson"
+	"go.mongodb.org/mongo-driver/v2/bson"
 	"time"
 )
 
@@ -24,7 +24,7 @@ const (
 )
 
 type Token struct {
-	UserId      bson.ObjectId `bson:"_id"`
+	UserId      bson.ObjectID `bson:"_id"`
 	Email       string        `Email`
 	Token       string        `Token`
 	Type        int           `Type`

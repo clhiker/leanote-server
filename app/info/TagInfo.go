@@ -1,7 +1,7 @@
 package info
 
 import (
-	"gopkg.in/mgo.v2/bson"
+	"go.mongodb.org/mongo-driver/v2/bson"
 	"time"
 )
 
@@ -9,8 +9,8 @@ import (
 // 暂时没用
 /*
 type TagNote struct {
-	TagId   bson.ObjectId `bson:"_id,omitempty"` // 必须要设置bson:"_id" 不然mgo不会认为是主键
-	UserId  bson.ObjectId `bson:"UserId"`
+	TagId   bson.ObjectID `bson:"_id,omitempty"` // 必须要设置bson:"_id" 不然mgo不会认为是主键
+	UserId  bson.ObjectID `bson:"UserId"`
 	Tag   string        `Title`   // 标题
 	NoteNum int           `NoteNum` // note数目
 }
@@ -18,14 +18,14 @@ type TagNote struct {
 
 // 每个用户一条记录, 存储用户的所有tags
 type Tag struct {
-	UserId bson.ObjectId `bson:"_id"`
+	UserId bson.ObjectID `bson:"_id"`
 	Tags   []string      `Tags`
 }
 
 // v2 版标签
 type NoteTag struct {
-	TagId       bson.ObjectId `bson:"_id"`
-	UserId      bson.ObjectId `UserId` // 谁的
+	TagId       bson.ObjectID `bson:"_id"`
+	UserId      bson.ObjectID `UserId` // 谁的
 	Tag         string        `Tag`    // UserId, Tag是唯一索引
 	Usn         int           `Usn`    // Update Sequence Number
 	Count       int           `Count`  // 笔记数
@@ -35,8 +35,8 @@ type NoteTag struct {
 }
 
 type TagCount struct {
-	TagCountId bson.ObjectId `bson:"_id,omitempty"`
-	UserId     bson.ObjectId `UserId` // 谁的
+	TagCountId bson.ObjectID `bson:"_id,omitempty"`
+	UserId     bson.ObjectID `UserId` // 谁的
 	Tag        string        `Tag`
 	IsBlog     bool          `IsBlog` // 是否是博客的tag统计
 	Count      int           `Count`  // 统计数量

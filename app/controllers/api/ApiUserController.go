@@ -3,15 +3,14 @@ package api
 import (
 	"github.com/revel/revel"
 	//	"encoding/json"
+	"github.com/leanote/leanote/app/db"
 	"github.com/leanote/leanote/app/info"
 	. "github.com/leanote/leanote/app/lea"
-	"gopkg.in/mgo.v2/bson"
+	"go.mongodb.org/mongo-driver/v2/bson"
 	"time"
 	//	"github.com/leanote/leanote/app/types"
-	"io/ioutil"
 	//	"fmt"
 	//	"math"
-	"os"
 
 	//	"path"
 	//	"strconv"
@@ -27,7 +26,7 @@ func (c ApiUser) Info() revel.Result {
 	re := info.NewApiRe()
 
 	userInfo := c.getUserInfo()
-	if userInfo.UserId == "" {
+	if userInfo.UserId.IsZero() {
 		return c.RenderJSON(re)
 	}
 	apiUser := info.ApiUser{
@@ -119,11 +118,6 @@ func (c ApiUser) uploadImage() (ok bool, msg, url string) {
 	// 生成上传路径
 	fileUrlPath = "public/upload/" + c.getUserId() + "/images/logo"
 
-	dir := revel.BasePath + "/" + fileUrlPath
-	err := os.MkdirAll(dir, 0755)
-	if err != nil {
-		return
-	}
 	// 生成新的文件名
 	filename := handel.Filename
 
@@ -136,11 +130,6 @@ func (c ApiUser) uploadImage() (ok bool, msg, url string) {
 	}
 
 	filename = NewGuid() + ext
-	// data, err := ioutil.ReadAll(file)
-	// if err != nil {
-	// 	LogJ(err)
-	// 	return
-	// }
 
 	// > 5M?
 	if len(data) > 5*1024*1024 {
@@ -148,9 +137,8 @@ func (c ApiUser) uploadImage() (ok bool, msg, url string) {
 		return
 	}
 
-	toPath := dir + "/" + filename
-	err = ioutil.WriteFile(toPath, data, 0777)
-	if err != nil {
+	// 存入 GridFS
+	if err := db.SaveFile(fileUrlPath+"/"+filename, data); err != nil {
 		LogJ(err)
 		return
 	}

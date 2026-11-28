@@ -8,7 +8,7 @@ import (
 	//	"github.com/leanote/leanote/app/info"
 	//	. "github.com/leanote/leanote/app/lea"
 	//	"github.com/leanote/leanote/app/lea/blog"
-	//	"gopkg.in/mgo.v2/bson"
+	//	"go.mongodb.org/mongo-driver/v2/bson"
 	//	"github.com/leanote/leanote/app/types"
 	//	"io/ioutil"
 	//	"math"

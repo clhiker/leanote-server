@@ -36,6 +36,8 @@ type Post struct {
 	ReadNum     int
 	LikeNum     int
 	IsMarkdown  bool
+	IsTop       bool
+	Cates       []*Cate
 }
 
 // 归档

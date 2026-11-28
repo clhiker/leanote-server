@@ -4,7 +4,8 @@ import (
 	"github.com/leanote/leanote/app/db"
 	"github.com/leanote/leanote/app/info"
 	. "github.com/leanote/leanote/app/lea"
-	"gopkg.in/mgo.v2/bson"
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo/options"
 	"strings"
 	"time"
 )
@@ -16,27 +17,27 @@ type UserService struct {
 // 每次notebook,note添加, 修改, 删除, 都要修改
 func (this *UserService) IncrUsn(userId string) int {
 	user := info.User{}
-	query := bson.M{"_id": bson.ObjectIdHex(userId)}
+	query := bson.M{"_id": db.MustObjectID(userId)}
 	db.GetByQWithFields(db.Users, query, []string{"Usn"}, &user)
 	usn := user.Usn
 	usn += 1
 	Log("inc Usn")
 	db.UpdateByQField(db.Users, query, "Usn", usn)
 	return usn
-	//	return db.Update(db.Notes, bson.M{"_id": bson.ObjectIdHex(noteId)}, bson.M{"$inc": bson.M{"ReadNum": 1}})
+	//	return db.Update(db.Notes, bson.M{"_id": db.MustObjectID(noteId)}, bson.M{"$inc": bson.M{"ReadNum": 1}})
 }
 
 func (this *UserService) GetUsn(userId string) int {
 	user := info.User{}
-	query := bson.M{"_id": bson.ObjectIdHex(userId)}
+	query := bson.M{"_id": db.MustObjectID(userId)}
 	db.GetByQWithFields(db.Users, query, []string{"Usn"}, &user)
 	return user.Usn
 }
 
 // 添加用户
 func (this *UserService) AddUser(user info.User) bool {
-	if user.UserId == "" {
-		user.UserId = bson.NewObjectId()
+	if user.UserId.IsZero() {
+		user.UserId = bson.NewObjectID()
 	}
 	user.CreatedTime = time.Now()
 
@@ -65,12 +66,12 @@ func (this *UserService) GetUserId(email string) string {
 // 得到用户名
 func (this *UserService) GetUsername(userId string) string {
 	user := info.User{}
-	db.GetByQWithFields(db.Users, bson.M{"_id": bson.ObjectIdHex(userId)}, []string{"Username"}, &user)
+	db.GetByQWithFields(db.Users, bson.M{"_id": db.MustObjectID(userId)}, []string{"Username"}, &user)
 	return user.Username
 }
 
 // 得到用户名
-func (this *UserService) GetUsernameById(userId bson.ObjectId) string {
+func (this *UserService) GetUsernameById(userId bson.ObjectID) string {
 	user := info.User{}
 	db.GetByQWithFields(db.Users, bson.M{"_id": userId}, []string{"Username"}, &user)
 	return user.Username
@@ -155,7 +156,7 @@ func (this *UserService) GetUserInfoByThirdUserId(thirdUserId string) info.User 
 	this.setUserLogo(&user)
 	return user
 }
-func (this *UserService) ListUserInfosByUserIds(userIds []bson.ObjectId) []info.User {
+func (this *UserService) ListUserInfosByUserIds(userIds []bson.ObjectID) []info.User {
 	users := []info.User{}
 	db.ListByQ(db.Users, bson.M{"_id": bson.M{"$in": userIds}}, &users)
 	return users
@@ -167,11 +168,11 @@ func (this *UserService) ListUserInfosByEmails(emails []string) []info.User {
 }
 
 // 用户信息即可
-func (this *UserService) MapUserInfoByUserIds(userIds []bson.ObjectId) map[bson.ObjectId]info.User {
+func (this *UserService) MapUserInfoByUserIds(userIds []bson.ObjectID) map[bson.ObjectID]info.User {
 	users := []info.User{}
 	db.ListByQ(db.Users, bson.M{"_id": bson.M{"$in": userIds}}, &users)
 
-	userMap := make(map[bson.ObjectId]info.User, len(users))
+	userMap := make(map[bson.ObjectID]info.User, len(users))
 	for _, user := range users {
 		this.setUserLogo(&user)
 		userMap[user.UserId] = user
@@ -180,19 +181,19 @@ func (this *UserService) MapUserInfoByUserIds(userIds []bson.ObjectId) map[bson.
 }
 
 // 用户信息和博客设置信息
-func (this *UserService) MapUserInfoAndBlogInfosByUserIds(userIds []bson.ObjectId) map[bson.ObjectId]info.User {
+func (this *UserService) MapUserInfoAndBlogInfosByUserIds(userIds []bson.ObjectID) map[bson.ObjectID]info.User {
 	return this.MapUserInfoByUserIds(userIds)
 }
 
 // 返回info.UserAndBlog
-func (this *UserService) MapUserAndBlogByUserIds(userIds []bson.ObjectId) map[string]info.UserAndBlog {
+func (this *UserService) MapUserAndBlogByUserIds(userIds []bson.ObjectID) map[string]info.UserAndBlog {
 	users := []info.User{}
 	db.ListByQ(db.Users, bson.M{"_id": bson.M{"$in": userIds}}, &users)
 
 	userBlogs := []info.UserBlog{}
 	db.ListByQ(db.UserBlogs, bson.M{"_id": bson.M{"$in": userIds}}, &userBlogs)
 
-	userBlogMap := make(map[bson.ObjectId]info.UserBlog, len(userBlogs))
+	userBlogMap := make(map[bson.ObjectID]info.UserBlog, len(userBlogs))
 	for _, user := range userBlogs {
 		userBlogMap[user.UserId] = user
 	}
@@ -251,16 +252,16 @@ func (this *UserService) GetUserAndBlog(userId string) info.UserAndBlog {
 }
 
 // 通过ids得到users, 按id的顺序组织users
-func (this *UserService) GetUserInfosOrderBySeq(userIds []bson.ObjectId) []info.User {
+func (this *UserService) GetUserInfosOrderBySeq(userIds []bson.ObjectID) []info.User {
 	users := []info.User{}
 	db.ListByQ(db.Users, bson.M{"_id": bson.M{"$in": userIds}}, &users)
 
-	usersMap := map[bson.ObjectId]info.User{}
+	usersMap := map[bson.ObjectID]info.User{}
 	for _, user := range users {
 		usersMap[user.UserId] = user
 	}
 
-	hasAppend := map[bson.ObjectId]bool{} // 为了防止userIds有重复的
+	hasAppend := map[bson.ObjectID]bool{} // 为了防止userIds有重复的
 	users2 := []info.User{}
 	for _, userId := range userIds {
 		if user, ok := usersMap[userId]; ok && !hasAppend[userId] {
@@ -294,7 +295,7 @@ func (this *UserService) UpdateUsername(userId, username string) (bool, string) 
 	username = strings.ToLower(username)
 
 	// 先判断是否存在
-	userIdO := bson.ObjectIdHex(userId)
+	userIdO := db.MustObjectID(userId)
 	if db.Has(db.Users, bson.M{"Username": username, "_id": bson.M{"$ne": userIdO}}) {
 		return false, "usernameIsExisted"
 	}
@@ -305,7 +306,7 @@ func (this *UserService) UpdateUsername(userId, username string) (bool, string) 
 
 // 修改头像
 func (this *UserService) UpdateAvatar(userId, avatarPath string) bool {
-	userIdO := bson.ObjectIdHex(userId)
+	userIdO := db.MustObjectID(userId)
 	return db.UpdateByQField(db.Users, bson.M{"_id": userIdO}, "Logo", avatarPath)
 }
 
@@ -322,7 +323,7 @@ func (this *UserService) UpdatePwd(userId, oldPwd, pwd string) (bool, string) {
 		return false, "GenerateHash error"
 	}
 
-	ok := db.UpdateByQField(db.Users, bson.M{"_id": bson.ObjectIdHex(userId)}, "Pwd", passwd)
+	ok := db.UpdateByQField(db.Users, bson.M{"_id": db.MustObjectID(userId)}, "Pwd", passwd)
 	return ok, ""
 }
 
@@ -336,20 +337,20 @@ func (this *UserService) ResetPwd(adminUserId, userId, pwd string) (ok bool, msg
 	if passwd == "" {
 		return false, "GenerateHash error"
 	}
-	ok = db.UpdateByQField(db.Users, bson.M{"_id": bson.ObjectIdHex(userId)}, "Pwd", passwd)
+	ok = db.UpdateByQField(db.Users, bson.M{"_id": db.MustObjectID(userId)}, "Pwd", passwd)
 	return
 }
 
 // 修改主题
 func (this *UserService) UpdateTheme(userId, theme string) bool {
-	ok := db.UpdateByQField(db.Users, bson.M{"_id": bson.ObjectIdHex(userId)}, "Theme", theme)
+	ok := db.UpdateByQField(db.Users, bson.M{"_id": db.MustObjectID(userId)}, "Theme", theme)
 	return ok
 }
 
 // 帐户类型设置
 func (this *UserService) UpdateAccount(userId, accountType string, accountStartTime, accountEndTime time.Time,
 	maxImageNum, maxImageSize, maxAttachNum, maxAttachSize, maxPerAttachSize int) bool {
-	return db.UpdateByQI(db.Users, bson.M{"_id": bson.ObjectIdHex(userId)}, info.UserAccount{
+	return db.UpdateByQI(db.Users, bson.M{"_id": db.MustObjectID(userId)}, info.UserAccount{
 		AccountType:      accountType,
 		AccountStartTime: accountStartTime,
 		AccountEndTime:   accountEndTime,
@@ -371,7 +372,7 @@ func (this *UserService) ActiveEmail(token string) (ok bool, msg, email string) 
 		// 修改之后的邮箱
 		email = tokenInfo.Email
 		userInfo := this.GetUserInfoByEmail(email)
-		if userInfo.UserId == "" {
+		if userInfo.UserId.IsZero() {
 			ok = false
 			msg = "不存在该用户"
 			return
@@ -417,13 +418,13 @@ func (this *UserService) UpdateEmail(token string) (ok bool, msg, email string) 
 
 // 宽度
 func (this *UserService) UpdateColumnWidth(userId string, notebookWidth, noteListWidth, mdEditorWidth int) bool {
-	return db.UpdateByQMap(db.Users, bson.M{"_id": bson.ObjectIdHex(userId)},
+	return db.UpdateByQMap(db.Users, bson.M{"_id": db.MustObjectID(userId)},
 		bson.M{"NotebookWidth": notebookWidth, "NoteListWidth": noteListWidth, "MdEditorWidth": mdEditorWidth})
 }
 
 // 左侧是否隐藏
 func (this *UserService) UpdateLeftIsMin(userId string, leftIsMin bool) bool {
-	return db.UpdateByQMap(db.Users, bson.M{"_id": bson.ObjectIdHex(userId)}, bson.M{"LeftIsMin": leftIsMin})
+	return db.UpdateByQMap(db.Users, bson.M{"_id": db.MustObjectID(userId)}, bson.M{"LeftIsMin": leftIsMin})
 }
 
 //-------------
@@ -434,19 +435,18 @@ func (this *UserService) ListUsers(pageNumber, pageSize int, sortField string, i
 	query := bson.M{}
 	if email != "" {
 		orQ := []bson.M{
-			bson.M{"Email": bson.M{"$regex": bson.RegEx{".*?" + email + ".*", "i"}}},
-			bson.M{"Username": bson.M{"$regex": bson.RegEx{".*?" + email + ".*", "i"}}},
+			bson.M{"Email": bson.M{"$regex": bson.Regex{".*?" + email + ".*", "i"}}},
+			bson.M{"Username": bson.M{"$regex": bson.Regex{".*?" + email + ".*", "i"}}},
 		}
 		query["$or"] = orQ
 	}
-	q := db.Users.Find(query)
 	// 总记录数
-	count, _ := q.Count()
+	count := db.Count(db.Users, query)
 	// 列表
-	q.Sort(sortFieldR).
-		Skip(skipNum).
-		Limit(pageSize).
-		All(&users)
+	db.All(db.Users, query, options.Find().
+		SetSort(db.BuildSort(sortFieldR)).
+		SetSkip(int64(skipNum)).
+		SetLimit(int64(pageSize)), &users)
 	page = info.NewPage(pageNumber, pageSize, count, nil)
 	return
 }
@@ -460,8 +460,8 @@ func (this *UserService) GetAllUserByFilter(userFilterEmail, userFilterWhiteList
 
 	orQ := []bson.M{}
 	if userFilterEmail != "" {
-		orQ = append(orQ, bson.M{"Email": bson.M{"$regex": bson.RegEx{".*?" + userFilterEmail + ".*", "i"}}},
-			bson.M{"Username": bson.M{"$regex": bson.RegEx{".*?" + userFilterEmail + ".*", "i"}}},
+		orQ = append(orQ, bson.M{"Email": bson.M{"$regex": bson.Regex{".*?" + userFilterEmail + ".*", "i"}}},
+			bson.M{"Username": bson.M{"$regex": bson.Regex{".*?" + userFilterEmail + ".*", "i"}}},
 		)
 	}
 	if userFilterWhiteList != "" {
@@ -483,8 +483,7 @@ func (this *UserService) GetAllUserByFilter(userFilterEmail, userFilterWhiteList
 
 	LogJ(query)
 	users := []info.User{}
-	q := db.Users.Find(query)
-	q.All(&users)
+	db.All(db.Users, query, nil, &users)
 	// Log(len(users))
 
 	return users

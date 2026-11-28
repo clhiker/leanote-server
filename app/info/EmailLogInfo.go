@@ -1,13 +1,13 @@
 package info
 
 import (
-	"gopkg.in/mgo.v2/bson"
+	"go.mongodb.org/mongo-driver/v2/bson"
 	"time"
 )
 
 // 发送邮件
 type EmailLog struct {
-	LogId bson.ObjectId `bson:"_id"`
+	LogId bson.ObjectID `bson:"_id"`
 
 	Email   string `Email`   // 发送者
 	Subject string `Subject` // 主题

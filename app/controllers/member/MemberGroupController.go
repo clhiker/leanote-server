@@ -42,7 +42,7 @@ func (c MemberGroup) DeleteGroup(groupId string) revel.Result {
 func (c MemberGroup) AddUser(groupId, email string) revel.Result {
 	re := info.NewRe()
 	userInfo := userService.GetUserInfoByAny(email)
-	if userInfo.UserId == "" {
+	if userInfo.UserId.IsZero() {
 		re.Msg = "userNotExists"
 	} else {
 		re.Ok, re.Msg = groupService.AddUser(c.GetUserId(), groupId, userInfo.UserId.Hex())
