@@ -26,3 +26,5 @@ target/
 package/leanote.tar.gz
 package/leanote/
 leanote.log
+.gotool/
+.gorun/

@@ -1,188 +1,126 @@
-# Leanote
+# Leanote Server
 
-[![Build Status](https://travis-ci.org/leanote/leanote.svg)](https://travis-ci.org/leanote/leanote)
-[![Gitter](https://badges.gitter.im/Join%20Chat.svg)](https://gitter.im/leanote/leanote?utm_source=badge&utm_medium=badge&utm_campaign=pr-badge)
+Leanote（蚂蚁笔记）服务端。本项目基于官方 Leanote 重构，做了两项关键改造：
 
-## 1. Introduction
+- **数据库驱动**：由废弃的 `gopkg.in/mgo.v2` 迁移到官方 `go.mongodb.org/mongo-driver/v2`，支持 **MongoDB 8.0**。
+- **文件存储**：笔记图片、附件、头像、自定义博客主题等用户文件全部存入 MongoDB 的 **GridFS**，不再依赖 `files/`、`public/upload/` 磁盘目录。因此**迁移只需导出一个数据库**。
 
-Leanote, not just a notepad!
-![leanote.png](leanote.png "")
+> 技术栈：Go 1.25 + Revel 1.0 + MongoDB 8.0（GridFS）
 
-**Highlighted Features**
+## 环境要求
 
-* Note-taking made easy: Leanote incorporates a clean and intuitive interface, the `tinymce` rich-text editor and a dedicated *markdown* editor, making your writing/typing more efficient and enjoyable. For more advanced users, we even offer `Vim` and `Emacs` writing modes to help boost your writing speed to another level. 
-* Knowledge management: The flexible and versatile notebook-note-tagging system of Leanote makes it an ideal tool for knowledge management.
-* Sharing: Share your knowledge, thoughts and experiences with friends via Leanote. Invite your friends to join your notepad in the cloud.
-* Cooperating: Collaborate with colleagues to improve skills, fertilize ideas and brainstorm on the fly.
-* Blogging: Publish your work and make Leanote your personal blog.
+| 组件 | 版本 |
+|---|---|
+| Go | **1.25+**（驱动要求；`sh/build.sh` 会在版本不足时自动下载到 `./.gotool`） |
+| MongoDB | **8.0**（需支持 GridFS） |
 
-**Other Features**
+## 目录结构
 
-* Markdown syntax support
-* Distraction-free writing mode
-* `Vim` and `Emacs` editing mode
-* Export notes to PDFs
-* Batch note operation
-* Customizable themes for blogging
+```
+.
+├── app/            # Go 源码（controllers / service / info / db / lea）
+├── conf/           # 配置（app.conf、routes、mime-types.conf）
+├── public/         # 前端静态资源（含 libs、fonts、内置博客主题）
+├── messages/       # 国际化文案
+├── sh/
+│   ├── build.sh    # 构建脚本
+│   └── run.sh      # 启动脚本
+└── mongodb_backup/ # 初始演示数据（可选）
+```
 
-## 2. Why we create Leanote
+## 构建
 
-We have been using the popular note-taking software/service `Evernote` as our knowledge management tool on a daily basis. Benefited from and inspired by `Evernote`, we decided to create a brand-new tool that provides everything `Evernote` has to offer, plus a bunch of new features that `Evernote` failed to deliver, such as:
+```bash
+./sh/build.sh
+```
 
-* A more powerful editor: `Evernote`'s editor lacks the functionalities of **document navigation**, **syntax based code rendering** (as a programmer, syntax highlighted code rendering is a necessity), **image resizing** and so forth.
-* Everybody loves *markdown*, however `Evernote` simply wouldn't add it despite of years' of requests from users. So we will do the favor and bring a *markdown* enabled editor to you, guess what, it is also rendered in real-time!
-* If you a developer and miss the `Vim` or `Emacs` ways of writing, we offer you the choice of `Vim` and `Emacs` editing modes. Equipped with *markdown* syntax for text formatting, you will never need to touch your mouse while writing.
-* We love managing knowledge and thoughts as much as sharing them, so everybody has their own note account (`Evernote`, `Onenote`, `Google doc`, `Wiz note` etc.) and social media account (`Facebook`, `Wordpress`, blogs, etc.). But why can’t those two be one? Leanote makes this first step to bridge the private note-taking and public knowledge sharing seamlessly.
-* A complete and all-platform (sorry Windows phone) covering software suite: that includes Leanote Web & Server (this repository), [Desktop app](https://github.com/leanote/desktop-app), [iOS](https://github.com/leanote/leanote-ios), [Android](https://github.com/leanote/leanote-android). And they are all open source!
-* ......
+产物为 `bin/leanote`（单文件静态二进制，约 25MB）。
 
-## 3. How to get Leanote
+- 脚本会自动生成路由与入口（本项目自带构建工具，无需 `revel` 命令）。
+- 若本机 Go 版本低于 1.25，脚本会自动下载 Go 1.25 到 `./.gotool`，不污染系统环境。
+- 国内网络可先设置：
 
-The Leanote software suite contains: Leanote Web & Server (this repository), [Desktop app](https://github.com/leanote/desktop-app), [iOS](https://github.com/leanote/leanote-ios), [Android](https://github.com/leanote/leanote-android). 
+  ```bash
+  export GOPROXY=https://goproxy.cn,direct
+  export GO_DOWNLOAD_MIRROR=https://golang.google.cn/dl   # 可选：Go 安装包镜像
+  export https_proxy=http://127.0.0.1:1080                # 可选：代理
+  ```
 
-Interested in our product and want to try it out from your web browser? Welcome to sign up on https://leanote.com. 
+## 配置
 
-Feeling suspicious about how those note-taking companies treat your personal data? You can install Leanote on your server, and use Leanote App (Desktop, iOS, Android) to sync notes with your self-hosted server.
+编辑 `conf/app.conf`：
 
-More information about how to install Leanote please see:
+```ini
+http.addr=0.0.0.0
+http.port=9000
+site.url=http://你的域名或IP:9000   # 影响博客/图片链接，务必与访问地址一致
+adminUsername=clhiker              # 管理员用户名，必须与数据库中的管理员用户一致
+app.secret=请改成新的随机串         # 安全项
 
-* Leanote binary installation tutorial:
-    * [Windows](https://github.com/leanote/leanote/wiki/leanote-source-installation-on-Windows-(En))
-    * [Mac and Linux](https://github.com/leanote/leanote/wiki/leanote-binary-installation-on-Mac-and-Linux-(En))
-* Leanote source installation tutorial:
-    <!-- * [Windows](https://github.com/leanote/leanote/wiki/leanote-source-installation-on-Windows-(En)) -->
-    * [Mac and Linux](https://github.com/leanote/leanote/wiki/Leanote-source-installation-on-Mac-and-Linux-(En))
+db.host=127.0.0.1
+db.port=27017
+db.dbname=leanote
+db.username=
+db.password=
+```
 
-## 4. Documentation
+## 启动
 
-Please see [wiki](https://github.com/leanote/leanote/wiki) for detailed instruction on how to install Leanote on various platforms, trouble shooting and configuration explanations.
+```bash
+./sh/run.sh            # 前台运行，默认 dev 模式
+./sh/run.sh prod       # 生产模式
+./sh/run.sh prod 9000  # 生产模式 + 指定端口
+```
 
+`sh/run.sh` 会在项目内构造 revel 所需的路径结构（`./.gorun`），无需手动设置 GOPATH。
 
-## 5. How to develop Leanote
+## 数据迁移（只导一个库）
 
-If you are a developer yourself and feel like to build on top of Leanote, please refer to [How-to-develop-leanote](https://github.com/leanote/leanote/wiki/How-to-develop-leanote-%E5%A6%82%E4%BD%95%E5%BC%80%E5%8F%91leanote).
+所有数据（笔记、用户、配置、附件、图片、主题，含 GridFS 的 `fs.files`/`fs.chunks`）都在 `leanote` 库中：
 
+```bash
+# 导出
+mongodump -d leanote --out /tmp/leanote_dump
+tar czf leanote_dump.tar.gz -C /tmp leanote_dump
 
-## 6. Contributions
+# 目标机导入
+tar xzf leanote_dump.tar.gz -C /tmp
+mongorestore -d leanote /tmp/leanote_dump/leanote
+```
 
-Like or dislike Leanote, please leave your comments and suggestions to help us improve it.
-If you encounter any issue, we suggest you first search the issues section to see whether a solution already exists, or open up a new one otherwise.
+导入后可核对文件数：`mongosh leanote --eval 'db.fs.files.countDocuments()'`。
 
-We’d like to acknowledge the contributions made by our [developers and contributors](https://github.com/leanote/leanote/graphs/contributors) to
-this project. Leanote won’t exist without your hard work. Your help is much appreciated.
+## 生产部署（systemd 示例）
 
-## 7. Join us
+```ini
+# /etc/systemd/system/leanote.service
+[Unit]
+Description=Leanote
+After=network.target mongod.service
 
-Please feel free to fork this repository and contribute back using [pull requests](https://github.com/leanote/leanote/pulls).
-
-If you find any problems or have any good ideas, feature requests, please submit here [issues](https://github.com/leanote/leanote/issues).
-
-
-## 8. Donation
-
-If you like our product, consider supporting us via [donate us](http://leanote.org/#donate).
-We acknowledge the donations made by all the [donators](http://leanote.leanote.com/post/leanote-donation-list).
-
-## 9. Related projects
-
-* [Leanote Desktop App](https://github.com/leanote/desktop-app), [Download](http://app.leanote.com)
-* [Leanote iOS](https://github.com/leanote/leanote-ios), [Download From App Store](https://itunes.apple.com/app/leanote/id1022302858)
-* [Leanote Android](https://github.com/leanote/leanote-android), development phase
-
-You are welcome to join us.
-
-## 10. Contacts
-
-* Email: leanote@leanote.com
-* [Leanote BBS](http://bbs.leanote.com)
-* [Leanote Google Group](https://groups.google.com/forum/#!forum/leanote)
-* QQ Groups: 326073529, 256076853, 158716820
-
------------------------------------------------------------------------
-
-# Leanote
-
-## 1. 介绍
-
-Leanote, 不只是笔记!
-
-**特性**
-
-* 高效笔记：Leanote 有易操作的界面, 包含一款富文本编辑器和Markdown编辑器，让您的笔记记录更轻松和高效。对高阶用户，我们还提供`Vim` 和`Emacs` 编辑模式，助推你的写作速度更上层楼。
-* 知识管理:  Leanote 灵活而强大的“笔记本-笔记-标签”系统，让它成为你个人知识管理的利器。
-* 分享: 你可以通过Leanote同好友分享知识、想法和经历, 邀请好友加入你的笔记簿，通过云端交流信息。
-* 协作: Leanote协助你与同事之间相互协作，激荡新思路，随时随地头脑风暴。
-* 博客: Leanote也可以作为你的个人博客, 把你的知识传播的更远!
-
-**其它特性**
-
-* 支持Markdown编辑
-* 写作模式
-* `Vim` 及 `Emacs` 编辑模式
-* 支持PDF导出
-* 支持批量操作
-* 博客自定义主题, 实现高度定制化
-
-## 2. 为什么我们要创建Leanote?
-我们都曾是`Evernote`的忠实粉丝, 一直以来`Evernote`都是我们日常知识管理的有效工具。于是我们决定重新创造一款工具，提供`Evernote`所能提供的功能，同时弥补`Evernote`的不足，比如：
-* 功能更强的文本编辑器：`Evernote`的编辑器不能满足我们的需求, 不能实现文档导航、不能贴代码(格式会乱掉, 作为程序员, 代码是我们的基本需求啊), 图片不能缩放等。
-* `Evernote` 不支持所有人都喜爱的markdown语法，于是我们为Leanote配备了一款可以实时渲染的markdown编辑器。
-* 如果你是一名开发者，觉得手指怀念`Vim` 或 `Emacs` 了，那么我们还提供给你`Vim` 和 `Emacs` 写作模式，配合*markdown*的格式编辑，写作的时候再也不用去碰鼠标了。
-* 知识积累和知识分享同样重要，因此大家都有自己的笔记账号和社交账号。但为什么这两者不能合二为一呢? Leanote 做到了将二者无缝衔接。
-* 一套完整的、全平台覆盖的软件套装，包括了web、桌面、安卓、IOS设备，而且全部开源！
-* 还有...
-
-## 3. 获取Leanote
-
-Leanote云笔记产品包括: Leanote Web & Server(即本仓库), 桌面客户端, IOS, android. 4端全部开源! 
-
-如果想试用我们的产品，欢迎在 https://leanote.com 上注册, Leanote团队为你提供稳定可靠的服务。
-担心服务厂商如何处理你的个人数据吗？你可以下载Leanote安装在自己的服务器上, 通过Leanote客户端连接与自建服务同步数据。
-
-这里详细整理了Leanote二进版和Leanote开发版的安装教程, 请移步至:
-
-* Leanote二进制详细安装教程:
-    * [Windows](https://github.com/leanote/leanote/wiki/Leanote%E4%BA%8C%E8%BF%9B%E5%88%B6%E7%89%88%E5%AE%89%E8%A3%85%E6%95%99%E7%A8%8B---Windows)
-    * [Mac, Linux](https://github.com/leanote/leanote/wiki/leanote%E4%BA%8C%E8%BF%9B%E5%88%B6%E7%89%88%E8%AF%A6%E7%BB%86%E5%AE%89%E8%A3%85%E6%95%99%E7%A8%8B)
-* Leanote源码详细安装教程:
-    <!-- * [Windows](https://github.com/leanote/leanote/wiki/Leanote-%E6%BA%90%E7%A0%81%E7%89%88%E8%AF%A6%E7%BB%86%E5%AE%89%E8%A3%85%E6%95%99%E7%A8%8B----Windows) -->
-    * [Mac, Linux](https://github.com/leanote/leanote/wiki/leanote%E5%BC%80%E5%8F%91%E7%89%88%E8%AF%A6%E7%BB%86%E5%AE%89%E8%A3%85%E6%95%99%E7%A8%8B)
-
-## 4. 相关文档
-
-更多详细的安装说明、问题处理和配置说明文档，请查看 [wiki](https://github.com/leanote/leanote/wiki)。
-
-## 5. 如何对Leanote进行二次开发
-
-如果您有兴趣基于Leanote二次开发，请查看 [How-to-develop-Leanote](https://github.com/leanote/leanote/wiki/How-to-develop-leanote-%E5%A6%82%E4%BD%95%E5%BC%80%E5%8F%91leanote)。
-
-## 6. 贡献者
-
-在此对向Leanote贡献力量的[贡献者们](https://github.com/leanote/leanote/graphs/contributors) 表示感谢。Leanote因有你们而更完美!
-
-## 7. 加入我们
-
-欢迎提交[pull requests](https://github.com/leanote/leanote/pulls) 到Leanote。
-
-有任何问题或建议, 请先搜索[issue](https://github.com/leanote/leanote/issues)区是否已经有解决方法。如果没有，欢迎提交新issue。
-
-Leanote还有很多问题, 如果你喜欢它, 欢迎加入我们一起完善Leanote。
-
-## 8. 捐赠
-
-如果您喜欢我们的产品，请考虑支持我们, [捐赠Leanote](http://leanote.org/#donate)。
-
-感谢[这些捐赠者](http://leanote.leanote.com/post/leanote-donation-list), 谢谢你们的鼓励, Leanote会一直坚持!
-
-## 9. 其它相关项目
-* [Leanote Desktop App](https://github.com/leanote/desktop-app), [下载地址](http://app.leanote.com)
-* [Leanote iOS](https://github.com/leanote/leanote-ios), [从App Store下载](https://itunes.apple.com/zn/app/leanote/id1022302858?mt=8)
-* [Leanote Android](https://github.com/leanote/leanote-android), 开发阶段
-
-欢迎加入我们!
-
-## 联系&加入我们
-* Email: leanote@leanote.com
-* [Leanote 社区](http://bbs.leanote.com)
-* [QQ群](http://leanote.leanote.com/post/Leanote-groups)
-* [Leanote Google Group](https://groups.google.com/forum/#!forum/leanote)
+[Service]
+WorkingDirectory=/opt/leanote
+ExecStart=/opt/leanote/sh/run.sh prod 9000
+Restart=always
+User=leanote
+
+[Install]
+WantedBy=multi-user.target
+```
+
+配合 Nginx 反向代理与 HTTPS 更佳。
+
+## 常见问题
+
+| 现象 | 原因 / 解决 |
+|---|---|
+| CSS/JS 不生效 | 缺 `conf/mime-types.conf`；确认该文件随部署存在 |
+| 博客正文一直转圈 | 缺 `public/libs`（前端库）或 `/libs` 路由；确认二者存在 |
+| 首页 404 | `adminUsername` 与数据库管理员用户名不一致 |
+| 笔记列表为空 | 数据中 `ParentNotebookId` 为空字符串的脏数据；用本仓库导出的库不含此问题 |
+| 头像/图片丢失 | 文件在 GridFS，必须导**整个 leanote 库**（含 `fs.*`），不能只导部分集合 |
+| Go 编译报 `invalid go version` | 服务器 Go 版本过低；用 `sh/build.sh`（会自动准备 Go 1.25） |
+
+## 许可证
+
+GPL v2（继承自 Leanote）。
